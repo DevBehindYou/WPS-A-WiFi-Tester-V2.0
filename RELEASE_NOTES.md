@@ -1,3 +1,15 @@
+# WPS/A Tester v1.0.1 · candidate
+
+- Add a Developer popup below About in Settings with optional Ko-fi support and external profile links.
+
+- Protect PINs, filter copied logs, preview reports and omit hardware addresses from exports.
+- Distinguish modern Wi-Fi advertisements, unknown security, stale results and permission failures.
+- Make root checks explicit on the scanner and require method-specific evidence before offering a session.
+- Check for a new association and local IP before reporting a connection. Display internet validation separately.
+- Apply the session deadline, cancellation, display wake and verbose logging settings.
+- Separate the debug package from production and exclude the unused vendor database from packaging.
+- Production version code 2. This entry describes source changes. Release signing, distribution and update acceptance are separate steps.
+
 # WPS/A Tester v1.0.0
 
 ## Highlights

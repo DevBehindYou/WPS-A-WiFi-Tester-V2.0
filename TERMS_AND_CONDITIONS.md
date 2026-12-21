@@ -29,8 +29,8 @@
 ## 1. Scope & Dedicated Purpose
 
 **WPS/A Tester** is an open-source technical security auditing tool designed for:
-1. **Network Administrators & Security Engineers**: Auditing Wi-Fi routers and access points to verify whether Wi-Fi Protected Setup (WPS) is enabled, vulnerable to implementation bugs, or properly disabled.
-2. **Defensive Testing**: Evaluating whether a router's Push Button Configuration (PBC) responds properly within the 120-second association window.
+1. **Network Administrators & Security Engineers**: Auditing Wi-Fi routers and access points to review Wi-Fi Protected Setup (WPS) advertisements and check device compatibility.
+2. **Defensive Testing**: Evaluating whether a router's Push Button Configuration (PBC) responds properly within the configured session window.
 3. **Hardware & Environment Diagnostics**: Inspecting low-level Linux networking subsystem interfaces, SELinux policies, and `wpa_supplicant` hardware control sockets on rooted Android devices.
 4. **Educational & Research Applications**: Understanding modern Android Wi-Fi architecture, root-level supplicant interaction, and 802.11 protocol dynamics.
 

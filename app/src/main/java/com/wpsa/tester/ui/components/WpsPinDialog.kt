@@ -63,6 +63,7 @@ fun WpsPinDialog(
 
                 OutlinedTextField(
                     value = pinText,
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                     onValueChange = { input ->
                         if (input.length <= 8 && input.all { it.isDigit() }) {
                             pinText = input

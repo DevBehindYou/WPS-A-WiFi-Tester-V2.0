@@ -12,8 +12,7 @@ data class AppSettings(
     val wpsTimeoutSec: Int = 120,
     val autoDetectInterface: Boolean = true,
     val manualInterface: String = "wlan0",
-    val supplicantMode: String = "AUTO",
-    val enableVerboseLogging: Boolean = true,
+    val enableVerboseLogging: Boolean = false,
     val themeMode: String = "SYSTEM",
     val keepScreenAwake: Boolean = true
 )
@@ -32,8 +31,7 @@ class SettingsRepository @Inject constructor(
             wpsTimeoutSec = prefs.getInt("wps_timeout_sec", 120),
             autoDetectInterface = prefs.getBoolean("auto_detect_interface", true),
             manualInterface = prefs.getString("manual_interface", "wlan0") ?: "wlan0",
-            supplicantMode = prefs.getString("supplicant_mode", "AUTO") ?: "AUTO",
-            enableVerboseLogging = prefs.getBoolean("verbose_logging", true),
+            enableVerboseLogging = prefs.getBoolean("verbose_logging", false),
             themeMode = prefs.getString("theme_mode", "SYSTEM") ?: "SYSTEM",
             keepScreenAwake = prefs.getBoolean("keep_screen_awake", true)
         )
@@ -57,11 +55,6 @@ class SettingsRepository @Inject constructor(
     fun updateManualInterface(iface: String) {
         prefs.edit().putString("manual_interface", iface).apply()
         _settings.value = _settings.value.copy(manualInterface = iface)
-    }
-
-    fun updateSupplicantMode(mode: String) {
-        prefs.edit().putString("supplicant_mode", mode).apply()
-        _settings.value = _settings.value.copy(supplicantMode = mode)
     }
 
     fun updateVerboseLogging(verbose: Boolean) {

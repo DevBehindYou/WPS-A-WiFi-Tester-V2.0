@@ -7,7 +7,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.*
+import com.wpsa.tester.wifi.ConnectivityVerifier
+import com.wpsa.tester.wps.WpaSupplicantDetector
+import com.wpsa.tester.wps.WpsCapabilities
 import com.wpsa.tester.core.logging.AppLogger
 import com.wpsa.tester.core.logging.LogLevel
 import com.wpsa.tester.data.SettingsRepository
@@ -24,7 +27,7 @@ import javax.inject.Inject
 data class ScannerUiState(
     val isScanning: Boolean = false,
     val networks: List<WifiNetwork> = emptyList(),
-    val rootStatus: RootState = RootState.CHECKING,
+    val rootStatus: RootState = RootState.UNKNOWN,
     val activeInterface: String? = null,
     val isWifiEnabled: Boolean = true,
     val isLocationEnabled: Boolean = true,
@@ -33,55 +36,75 @@ data class ScannerUiState(
     val selectedNetworkForSheet: WifiNetwork? = null,
     val showPinDialog: Boolean = false,
     val showWpsProgressDialog: Boolean = false,
+    val methods: WpsCapabilities? = null,
+    val internetValidated: Boolean = false,
+    val keepAwake: Boolean = false,
+    val fresh: Boolean = false,
+    val needsPermission: Boolean = false,
     val statusMessage: String? = null,
     val errorMessage: String? = null
 )
 
 @HiltViewModel
 class ScannerViewModel @Inject constructor(
-    val rootManager: RootManager,
+    private val rootManager: RootManager,
     private val wifiScanner: WifiScanner,
     private val wifiInterfaceDetector: WifiInterfaceDetector,
     private val supplicantAdapter: SupplicantAdapter,
     private val pinManager: WpsPinManager,
     private val settingsRepository: SettingsRepository,
+    private val detector: WpaSupplicantDetector,
+    private val verifier: ConnectivityVerifier,
     private val logger: AppLogger
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ScannerUiState())
     val uiState: StateFlow<ScannerUiState> = _uiState.asStateFlow()
 
-    init {
-        viewModelScope.launch {
-            rootManager.rootState.collect { rState ->
-                _uiState.update { it.copy(rootStatus = rState) }
-                if (rState == RootState.GRANTED) {
-                    refreshInterface()
-                }
-            }
-        }
-        viewModelScope.launch {
-            wifiScanner.isScanning.collect { scanning ->
-                _uiState.update { it.copy(isScanning = scanning) }
-            }
-        }
-        refreshSystemState()
-    }
+    private var session: Job? = null
+    private var scanning: Job? = null
+    private var checking: Job? = null
 
     fun refreshSystemState() {
-        viewModelScope.launch {
+        if (checking?.isActive == true || session?.isCompleted == false) return
+        checking = viewModelScope.launch {
+            _uiState.update { it.copy(rootStatus = RootState.CHECKING, methods = null, activeInterface = null) }
             rootManager.checkRoot()
-            refreshInterface()
-            val wifiOn = wifiScanner.isWifiEnabled()
-            val locOn = wifiScanner.isLocationEnabled()
-            _uiState.update { it.copy(isWifiEnabled = wifiOn, isLocationEnabled = locOn) }
+            val root = rootManager.rootState.value
+            val methods = if (root == RootState.GRANTED) {
+                withTimeoutOrNull(20_000) {
+                    refreshInterface()
+                    detector.detectWpsCapabilities()
+                }
+            } else null
+            _uiState.update { it.copy(rootStatus = root, methods = methods) }
         }
+    }
+
+    fun onResume() {
+        val blocker = wifiScanner.blocker()
+        _uiState.update {
+            it.copy(
+                isWifiEnabled = wifiScanner.isWifiEnabled(),
+                isLocationEnabled = wifiScanner.isLocationEnabled(),
+                networks = if (blocker == null) it.networks else emptyList(),
+                statusMessage = blocker ?: it.statusMessage,
+                needsPermission = !wifiScanner.permitted(),
+                fresh = false,
+                methods = null,
+                rootStatus = RootState.UNKNOWN,
+                activeInterface = null,
+                selectedNetworkForSheet = null,
+                showPinDialog = false
+            )
+        }
+        if (blocker == null && session?.isCompleted != false) scanNetworks()
     }
 
     private suspend fun refreshInterface() {
         val settings = settingsRepository.settings.value
         val iface = if (settings.autoDetectInterface) {
-            wifiInterfaceDetector.detectActiveInterface()?.name ?: "wlan0"
+            wifiInterfaceDetector.detectActiveInterface()?.name
         } else {
             settings.manualInterface
         }
@@ -89,38 +112,22 @@ class ScannerViewModel @Inject constructor(
     }
 
     fun scanNetworks() {
-        viewModelScope.launch {
-            logger.log("ScannerViewModel", "scan", "User triggered Wi-Fi scan", level = LogLevel.INFO)
+        if (scanning?.isActive == true || session?.isCompleted == false) return
+        scanning = viewModelScope.launch {
             _uiState.update {
-                it.copy(
-                    isWifiEnabled = wifiScanner.isWifiEnabled(),
-                    isLocationEnabled = wifiScanner.isLocationEnabled(),
-                    errorMessage = null
-                )
+                it.copy(isScanning = true, fresh = false, statusMessage = null,
+                    isWifiEnabled = wifiScanner.isWifiEnabled(), isLocationEnabled = wifiScanner.isLocationEnabled())
             }
-            wifiScanner.startScan()
-            val results = wifiScanner.getNearbyNetworks()
-            _uiState.update { it.copy(networks = results) }
-            logger.log("ScannerViewModel", "scan", "Loaded ${results.size} networks into UI", level = LogLevel.INFO)
+            val scan = wifiScanner.scan()
+            _uiState.update {
+                it.copy(networks = scan.networks, statusMessage = scan.message,
+                    isScanning = false, fresh = scan.fresh, needsPermission = scan.needsPermission)
+            }
+            logger.log("Scanner", "scan", scan.message)
         }
     }
 
-    fun selectNetworkForPbc(network: WifiNetwork) {
-        val iface = _uiState.value.activeInterface ?: "wlan0"
-        _uiState.update {
-            it.copy(
-                targetNetwork = network,
-                showWpsProgressDialog = true,
-                wpsState = WpsState.PREPARING
-            )
-        }
-        viewModelScope.launch {
-            logger.log("ScannerViewModel", "wps_pbc", "Starting WPS PBC on $iface to ${network.ssid} (${network.bssid})", level = LogLevel.INFO)
-            supplicantAdapter.startPbc(iface, network.bssid).collect { state ->
-                _uiState.update { it.copy(wpsState = state) }
-            }
-        }
-    }
+    fun selectNetworkForPbc(network: WifiNetwork) = start(network, null)
 
     fun openMethodSheet(network: WifiNetwork) {
         _uiState.update { it.copy(selectedNetworkForSheet = network) }
@@ -151,31 +158,83 @@ class ScannerViewModel @Inject constructor(
             return
         }
 
-        val iface = _uiState.value.activeInterface ?: "wlan0"
+        start(network, pin)
+    }
+
+    private fun start(network: WifiNetwork, pin: String?) {
+        if (session?.isCompleted == false || uiState.value.showWpsProgressDialog) return
+        val state = uiState.value
+        val settings = settingsRepository.settings.value
+        val iface = state.activeInterface
+        val capable = if (pin == null) state.methods?.isPbcSupported else state.methods?.isPinSupported
+        val allowed = state.rootStatus == RootState.GRANTED && state.methods?.checked == true &&
+            capable == true && state.fresh && network in state.networks && network.isWpsAvailable &&
+            wifiScanner.blocker() == null && android.os.SystemClock.elapsedRealtime() - network.seenAtMs in 0..60_000L
         _uiState.update {
-            it.copy(
-                showPinDialog = false,
-                showWpsProgressDialog = true,
-                wpsState = WpsState.PREPARING,
-                errorMessage = null
-            )
+            it.copy(targetNetwork = network, showPinDialog = false, showWpsProgressDialog = true,
+                keepAwake = settings.keepScreenAwake, internetValidated = false, wpsState = WpsState.PREPARING)
+        }
+        if (!allowed || iface.isNullOrBlank()) {
+            _uiState.update { it.copy(wpsState = WpsState.UNSUPPORTED) }
+            return
         }
 
-        viewModelScope.launch {
-            logger.log("ScannerViewModel", "wps_pin", "Starting WPS PIN on $iface to ${network.ssid} (${network.bssid})", level = LogLevel.INFO)
-            supplicantAdapter.startPin(iface, network.bssid, pin).collect { state ->
-                _uiState.update { it.copy(wpsState = state) }
+        session = viewModelScope.launch {
+            var outcome = WpsState.FAILED
+            var submitted = false
+            try {
+                val previous = verifier.observe()
+                val result = withTimeoutOrNull(settings.wpsTimeoutSec.coerceIn(30, 180) * 1000L) {
+                    submitted = true
+                    val progress = if (pin == null) supplicantAdapter.startPbc(iface, network.bssid)
+                        else supplicantAdapter.startPin(iface, network.bssid, pin)
+                    var last = WpsState.FAILED
+                    progress.collect { event ->
+                        ensureActive()
+                        last = event
+                        if (event !in listOf(WpsState.CONNECTED, WpsState.FAILED, WpsState.CANCELLED,
+                                WpsState.UNSUPPORTED, WpsState.TIMED_OUT, WpsState.UNCONFIRMED)) {
+                            _uiState.update { it.copy(wpsState = event) }
+                        }
+                    }
+                    if (last != WpsState.OBTAINING_IP && last != WpsState.CONNECTED) return@withTimeoutOrNull last
+                    repeat(10) {
+                        val link = verifier.observe()
+                        if (link?.confirmsNewLink(previous, network.bssid) == true) {
+                            _uiState.update { it.copy(internetValidated = link.validated) }
+                            return@withTimeoutOrNull WpsState.CONNECTED
+                        }
+                        delay(500)
+                    }
+                    WpsState.UNCONFIRMED
+                }
+                outcome = result ?: WpsState.TIMED_OUT
+            } catch (cancelled: CancellationException) {
+                outcome = WpsState.CANCELLED
+                throw cancelled
+            } catch (_: Exception) {
+                outcome = WpsState.FAILED
+            } finally {
+                _uiState.update {
+                    it.copy(wpsState = outcome, fresh = false, statusMessage = "Refresh before starting a new session.")
+                }
+                if (submitted && outcome in listOf(WpsState.CANCELLED, WpsState.TIMED_OUT, WpsState.FAILED)) {
+                    withContext(NonCancellable) {
+                        withTimeoutOrNull(3000) {
+                            try {
+                                supplicantAdapter.cancel(iface)
+                            } catch (_: Exception) {
+                                logger.log("Session", "cancel", "Cleanup unconfirmed", level = LogLevel.WARN)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 
     fun cancelActiveWps() {
-        val iface = _uiState.value.activeInterface ?: "wlan0"
-        viewModelScope.launch {
-            logger.log("ScannerViewModel", "wps_cancel", "Cancelling active WPS session on $iface", level = LogLevel.INFO)
-            supplicantAdapter.cancel(iface)
-            _uiState.update { it.copy(wpsState = WpsState.CANCELLED) }
-        }
+        session?.cancel()
     }
 
     fun dismissWpsProgressDialog() {

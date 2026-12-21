@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.wpsa.tester.ui.components.DeveloperSection
 import com.wpsa.tester.data.SettingsRepository
 import com.wpsa.tester.ui.theme.Dimensions
 
@@ -51,7 +52,7 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "WPS/A Tester operates completely offline. It does not contain any analytics SDKs, crash trackers, ad libraries, or third-party telemetry endpoints. No network packets are ever transmitted to remote servers.",
+                        text = "Diagnostics work offline without ads or telemetry. You can copy reports. Developer links open in another app only when tapped. No scan results or logs are added to those links.",
                         style = MaterialTheme.typography.bodySmall
                     )
 
@@ -62,7 +63,7 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "All scanned Wi-Fi information (SSIDs, BSSIDs, frequencies, signal levels) and diagnostic logs are maintained strictly in volatile device memory during the active session. Nothing is stored persistently or synced externally.",
+                        text = "All scanned Wi-Fi information (SSIDs, BSSIDs, frequencies, signal levels) and diagnostic logs are maintained strictly in volatile device memory during the active session. Preferences are saved locally. Copied reports can remain on your clipboard.",
                         style = MaterialTheme.typography.bodySmall
                     )
 
@@ -73,7 +74,7 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "• Location & Nearby Wi-Fi: Required by Android to scan wireless access points. No location coordinates are recorded or tracked.\n• Superuser / Root: Used exclusively to interact with local wpa_supplicant control interfaces and diagnostic binaries (iw, ip, getenforce).",
+                        text = "• Precise location: Required by Android to scan wireless access points. No location coordinates are recorded or tracked.\n• Superuser / Root: Used exclusively to interact with local wpa_supplicant control interfaces and diagnostic binaries (iw, ip, getenforce).",
                         style = MaterialTheme.typography.bodySmall
                     )
 
@@ -84,7 +85,7 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "The application does not collect, record, export, or transmit Wi-Fi passwords, personal credentials, hardware IDs, or private device data.",
+                        text = "Device reports include model and software details. Review each report before sharing. PINs and MAC addresses are omitted from exports.",
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -166,7 +167,7 @@ fun SettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Settings", fontWeight = FontWeight.Bold) }
+                title = { Text(androidx.compose.ui.res.stringResource(com.wpsa.tester.R.string.nav_settings), fontWeight = FontWeight.Bold) }
             )
         }
     ) { padding ->
@@ -239,7 +240,7 @@ fun SettingsScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     ListItem(
                         headlineContent = { Text("Keep screen awake during WPS") },
-                        supportingContent = { Text("Prevents Android sleep during 120-second WPS countdown") },
+                        supportingContent = { Text("Keeps the display on while the session dialog is active") },
                         trailingContent = {
                             Switch(
                                 checked = settings.keepScreenAwake,
@@ -304,7 +305,7 @@ fun SettingsScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     ListItem(
                         headlineContent = { Text("Verbose Diagnostics Logging") },
-                        supportingContent = { Text("Logs shell exit codes, supplicant events, and interface transitions") },
+                        supportingContent = { Text("Includes local debug events without commands or arguments") },
                         trailingContent = {
                             Switch(
                                 checked = settings.enableVerboseLogging,
@@ -331,7 +332,7 @@ fun SettingsScreen(
                 Column(modifier = Modifier.padding(vertical = 4.dp)) {
                     ListItem(
                         headlineContent = { Text("Privacy Policy", fontWeight = FontWeight.SemiBold) },
-                        supportingContent = { Text("100% offline, zero telemetry, volatile local memory only") },
+                        supportingContent = { Text("Local preferences, in-memory logs and report sharing") },
                         leadingContent = {
                             Icon(Icons.Default.Security, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         },
@@ -379,14 +380,14 @@ fun SettingsScreen(
                         Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Column {
                             Text("WPS/A Tester", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text("Version 1.0.0 • Architecture Release", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Version ${com.wpsa.tester.BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
 
                     Spacer(modifier = Modifier.height(4.dp))
 
                     Text(
-                        text = "Application ID: com.wpsa.tester",
+                        text = "Application ID: ${com.wpsa.tester.BuildConfig.APPLICATION_ID}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -400,6 +401,8 @@ fun SettingsScreen(
                     )
                 }
             }
+
+            DeveloperSection()
         }
     }
 }

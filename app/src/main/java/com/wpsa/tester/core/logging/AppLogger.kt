@@ -37,6 +37,9 @@ class AppLogger @Inject constructor() {
         private const val MAX_LOG_ENTRIES = 500
     }
 
+    @Volatile
+    var verbose = false
+
     fun log(
         component: String,
         operation: String,
@@ -45,6 +48,7 @@ class AppLogger @Inject constructor() {
         level: LogLevel = LogLevel.INFO,
         error: String? = null
     ) {
+        if (level == LogLevel.DEBUG && !verbose) return
         val sanitizedResult = redactSensitiveInfo(result)
         val entry = LogEntry(
             timestamp = System.currentTimeMillis(),
@@ -53,7 +57,7 @@ class AppLogger @Inject constructor() {
             result = sanitizedResult,
             durationMs = durationMs,
             level = level,
-            error = error
+            error = error?.let { "Operation failed" }
         )
         _logs.update { list ->
             val updated = list + entry
@@ -69,8 +73,8 @@ class AppLogger @Inject constructor() {
         _logs.value = emptyList()
     }
 
-    fun exportLogsText(): String {
-        return _logs.value.joinToString("\n") { entry ->
+    fun exportLogsText(entries: List<LogEntry> = logs.value): String {
+        return entries.joinToString("\n") { entry ->
             val dur = entry.durationMs?.let { " (${it}ms)" } ?: ""
             "[${entry.formattedTime}] [${entry.level.name}] [${entry.component}:${entry.operation}] ${entry.result}$dur"
         }
@@ -78,9 +82,9 @@ class AppLogger @Inject constructor() {
 
     private fun redactSensitiveInfo(input: String): String {
         // Redact potential 8-digit PINs
-        var sanitized = input.replace(Regex("\\b\\d{8}\\b"), "[REDACTED_PIN]")
-        // Redact PSK credentials
-        sanitized = sanitized.replace(Regex("psk=\\S+"), "psk=[REDACTED_PSK]")
-        return sanitized
+        return input
+            .replace(Regex("""(?i)\b(?:psk|password|pin|ssid)\s*[:=].*"""), "[REDACTED]")
+            .replace(Regex("""(?i)(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}"""), "[ADDRESS]")
+            .replace(Regex("""(?<!\d)(?:\d{8}|\d{4})(?!\d)"""), "[REDACTED_PIN]")
     }
 }

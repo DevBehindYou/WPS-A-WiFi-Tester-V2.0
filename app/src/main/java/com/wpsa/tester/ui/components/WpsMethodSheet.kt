@@ -1,6 +1,8 @@
 package com.wpsa.tester.ui.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -21,6 +23,8 @@ import com.wpsa.tester.wifi.WifiNetwork
 @Composable
 fun WpsMethodSheet(
     network: WifiNetwork,
+    allowPbc: Boolean,
+    allowPin: Boolean,
     onDismiss: () -> Unit,
     onSelectPbc: (WifiNetwork) -> Unit,
     onSelectPin: (WifiNetwork) -> Unit
@@ -34,6 +38,7 @@ fun WpsMethodSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = Dimensions.screenPadding)
                 .padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -87,7 +92,7 @@ fun WpsMethodSheet(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable {
+                    .clickable(enabled = allowPbc) {
                         onDismiss()
                         onSelectPbc(network)
                     }
@@ -105,12 +110,12 @@ fun WpsMethodSheet(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Push Button (PBC)",
+                            text = if (allowPbc) "Push Button (PBC)" else "Push button unavailable",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Press the physical WPS button on your router, then tap to connect.",
+                            text = if (!allowPbc) "Requires a fresh WPS advertisement and a listed device command." else "Press the physical WPS button on your router, then tap to connect.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -124,7 +129,7 @@ fun WpsMethodSheet(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable {
+                    .clickable(enabled = allowPin) {
                         onDismiss()
                         onSelectPin(network)
                     }
@@ -142,12 +147,12 @@ fun WpsMethodSheet(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "WPS PIN",
+                            text = if (allowPin) "WPS PIN" else "PIN unavailable",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Enter the authorized 4 or 8-digit PIN supplied by your router.",
+                            text = if (!allowPin) "Check root and device diagnostics before starting a session." else "Enter the authorized 4 or 8-digit PIN supplied by your router.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

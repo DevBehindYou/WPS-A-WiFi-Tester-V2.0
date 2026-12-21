@@ -66,6 +66,39 @@ class WpaSupplicantDetectorTest {
     }
 
     @Test
+    fun failedInspectionMustRemainUnknown() = runBlocking {
+        // Socket check
+        `when`(executor.executeEscaped("test", "-d", "/data/vendor/wifi/wpa/sockets")).thenReturn(
+            ShellResult("test -d /data/vendor/wifi/wpa/sockets", true, 0, emptyList(), emptyList(), 5L)
+        )
+        `when`(executor.executeEscaped("test", "-d", "/data/misc/wifi/sockets")).thenReturn(
+            ShellResult("test -d /data/misc/wifi/sockets", false, 1, emptyList(), emptyList(), 5L)
+        )
+        `when`(executor.executeEscaped("test", "-d", "/data/system/wpa_supplicant")).thenReturn(
+            ShellResult("test -d /data/system/wpa_supplicant", false, 1, emptyList(), emptyList(), 5L)
+        )
+        `when`(executor.executeEscaped("test", "-d", "/var/run/wpa_supplicant")).thenReturn(
+            ShellResult("test -d /var/run/wpa_supplicant", false, 1, emptyList(), emptyList(), 5L)
+        )
+        `when`(executor.executeEscaped("test", "-d", "/dev/socket")).thenReturn(
+            ShellResult("test -d /dev/socket", false, 1, emptyList(), emptyList(), 5L)
+        )
+
+        // which wpa_cli
+        `when`(executor.execute("which wpa_cli")).thenReturn(
+            ShellResult("which wpa_cli", true, 0, listOf("/system/bin/wpa_cli"), emptyList(), 5L)
+        )
+
+        `when`(executor.execute("wpa_cli help")).thenReturn(
+            ShellResult("help", false, 1, emptyList(), emptyList(), 5L)
+        )
+        val caps = detector.detectWpsCapabilities()
+        assertFalse(caps.checked)
+        assertFalse(caps.isPinSupported)
+        assertFalse(caps.isPbcSupported)
+    }
+
+    @Test
     fun testDetectCapabilitiesWhenWpaCliMissing() = runBlocking {
         // Socket check all fail
         val dirs = listOf(

@@ -3,6 +3,9 @@ package com.wpsa.tester.root
 import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 import com.wpsa.tester.core.logging.AppLogger
 import com.wpsa.tester.core.logging.LogLevel
 import com.wpsa.tester.core.result.ShellResult
@@ -14,39 +17,32 @@ class SuCommandExecutor @Inject constructor(
     private val logger: AppLogger
 ) {
     // Detect forbidden injection characters in individual arguments
-    private val dangerousCharsRegex = Regex("[;&|`$\n\r<>]")
+    private val safeArgument = Regex("[a-zA-Z0-9_./:-]+")
 
     suspend fun execute(command: String, timeoutSec: Long = 15): ShellResult = withContext(Dispatchers.IO) {
-        val start = System.currentTimeMillis()
+        val start = System.nanoTime()
+        // Never put command text, arguments or output in logs or errors.
+        val result = try {
+            withTimeoutOrNull(timeoutSec * 1000) {
+                suspendCancellableCoroutine<Shell.Result> { continuation ->
+                    Shell.cmd(command).submit { response -> continuation.resume(response) }
+                }
+            }
+        } catch (e: RuntimeException) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            null
+        }
+        val elapsed = (System.nanoTime() - start) / 1_000_000
+        val success = result?.isSuccess == true
+        val code = result?.code ?: -1
         logger.log(
-            component = "SuCommandExecutor",
-            operation = "execute",
-            result = "Exec: $command",
-            level = LogLevel.DEBUG
+            "SuCommandExecutor", "result", "Exit $code", elapsed,
+            if (success) LogLevel.DEBUG else LogLevel.WARN
         )
-
-        val job = Shell.cmd(command)
-        val result = job.exec()
-        val duration = System.currentTimeMillis() - start
-
-        val shellResult = ShellResult(
-            command = command,
-            isSuccess = result.isSuccess,
-            exitCode = result.code,
-            stdout = result.out,
-            stderr = result.err,
-            durationMs = duration
+        ShellResult(
+            "[private]", success, code, result?.out.orEmpty(),
+            result?.err ?: listOf("Command unavailable or timed out"), elapsed
         )
-
-        logger.log(
-            component = "SuCommandExecutor",
-            operation = "result",
-            result = "Exit ${result.code}, success: ${result.isSuccess} for $command",
-            durationMs = duration,
-            level = if (result.isSuccess) LogLevel.INFO else LogLevel.WARN
-        )
-
-        shellResult
     }
 
     /**
@@ -54,15 +50,15 @@ class SuCommandExecutor @Inject constructor(
      */
     suspend fun executeEscaped(vararg args: String): ShellResult {
         for (arg in args) {
-            if (dangerousCharsRegex.containsMatchIn(arg)) {
+            if (!safeArgument.matches(arg)) {
                 logger.log(
                     component = "SuCommandExecutor",
                     operation = "security_reject",
-                    result = "Rejected command due to metacharacters in argument: $arg",
+                    result = "Rejected unsafe argument",
                     level = LogLevel.ERROR
                 )
                 return ShellResult(
-                    command = args.joinToString(" "),
+                    command = "[private]",
                     isSuccess = false,
                     exitCode = -1,
                     stdout = emptyList(),

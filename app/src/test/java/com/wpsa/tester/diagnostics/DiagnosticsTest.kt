@@ -72,7 +72,7 @@ class DiagnosticsTest {
 
         assertTrue(md.contains("- **Root Version:** N/A"))
         assertTrue(md.contains("- **Active Interface:** Not Detected"))
-        assertTrue(md.contains("- **Discovered Sockets:** None"))
+        assertTrue(md.contains("- **Candidate directories:** None"))
         assertTrue(md.contains("- **wpa_cli Path:** Not found"))
     }
 }
