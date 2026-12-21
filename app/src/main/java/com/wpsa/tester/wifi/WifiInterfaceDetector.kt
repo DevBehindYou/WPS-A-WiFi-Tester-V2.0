@@ -38,7 +38,7 @@ class WifiInterfaceDetector @Inject constructor(
                         logger.log(
                             component = "WifiInterfaceDetector",
                             operation = "detect",
-                            result = "Found interface $currentName (MAC: $currentMac) via iw dev",
+                            result = "Found wireless interface",
                             level = LogLevel.INFO
                         )
                         return@withContext WifiInterface(name = currentName, macAddress = currentMac, state = "UP")
@@ -71,7 +71,7 @@ class WifiInterfaceDetector @Inject constructor(
                             logger.log(
                                 component = "WifiInterfaceDetector",
                                 operation = "detect",
-                                result = "Found primary interface $ifaceName (UP: $isUp) via ip link",
+                                result = "Found primary interface (up: $isUp)",
                                 level = LogLevel.INFO
                             )
                             return@withContext ifaceObj

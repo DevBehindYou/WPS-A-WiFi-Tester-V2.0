@@ -1,9 +1,6 @@
 package com.wpsa.tester.ui.screens
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.widget.Toast
+import com.wpsa.tester.ui.components.ReportPreview
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -19,7 +16,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -32,7 +28,8 @@ import com.wpsa.tester.diagnostics.DeviceDiagnosticsData
 fun DiagnosticsScreen(
     diagnostics: DeviceDiagnostics
 ) {
-    val context = LocalContext.current
+    var preview by remember { mutableStateOf<String?>(null) }
+    preview?.let { ReportPreview(it) { preview = null } }
     val coroutineScope = rememberCoroutineScope()
     var data by remember { mutableStateOf<DeviceDiagnosticsData?>(null) }
     var isLoading by remember { mutableStateOf(true) }
@@ -40,8 +37,14 @@ fun DiagnosticsScreen(
     fun loadDiagnostics() {
         coroutineScope.launch {
             isLoading = true
-            data = diagnostics.gatherDiagnostics()
-            isLoading = false
+            try {
+                data = diagnostics.gatherDiagnostics()
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                data = null
+            } finally {
+                isLoading = false
+            }
         }
     }
 
@@ -57,10 +60,7 @@ fun DiagnosticsScreen(
                     IconButton(
                         onClick = {
                             data?.let {
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                val clip = ClipData.newPlainText("Diagnostics Report", it.toMarkdown())
-                                clipboard.setPrimaryClip(clip)
-                                Toast.makeText(context, "Full diagnostics report copied", Toast.LENGTH_SHORT).show()
+                                preview = it.toMarkdown()
                             }
                         },
                         enabled = data != null
@@ -118,7 +118,7 @@ fun DiagnosticsScreen(
 
                     ExpandableCard(
                         title = "🛡️ Root & SELinux",
-                        subtitle = if (state.isRootGranted) "Granted (${state.rootVersion ?: "Magisk"})" else "Denied / Unavailable",
+                        subtitle = if (state.isRootGranted) "Granted (${state.rootVersion ?: "Unknown"})" else "Denied / Unavailable",
                         defaultExpanded = true,
                         items = listOf(
                             "Root Granted" to (if (state.isRootGranted) "Yes (libsu active)" else "No"),
@@ -135,19 +135,19 @@ fun DiagnosticsScreen(
                             "Active Interface" to (state.activeInterface ?: "Not detected"),
                             "MAC Address" to (state.macAddress ?: "Unknown"),
                             "Wi-Fi Hardware Active" to (if (state.isWifiEnabled) "Enabled" else "Disabled"),
-                            "Location Services" to (if (state.isLocationEnabled) "Active (Ready for scan)" else "Disabled (Required)")
+                            "Location Services" to (if (state.isLocationEnabled) "Active" else "Disabled (Required)")
                         )
                     )
 
                     ExpandableCard(
                         title = "⚙️ Supplicant & Sockets",
-                        subtitle = "wpa_cli: ${if (state.wpaCliPath != null) "Available" else "Missing"}",
+                        subtitle = "wpa_cli: ${if (!state.isRootGranted) "Unchecked" else if (state.wpaCliPath != null) "Available" else "Missing"}",
                         defaultExpanded = true,
                         items = listOf(
-                            "wpa_cli Binary" to (state.wpaCliPath ?: "Not found"),
-                            "WPS PBC Supported" to if (state.pbcSupported) "Yes" else "No",
-                            "WPS PIN Supported" to if (state.pinSupported) "Yes" else "No",
-                            "Discovered Sockets" to if (state.discoveredSockets.isEmpty()) "Standard / Default" else state.discoveredSockets.joinToString("\n")
+                            "wpa_cli Binary" to (state.wpaCliPath ?: if (state.isRootGranted) "Not found" else "Unchecked"),
+                            "PBC command listed" to (state.pbcSupported?.toString() ?: "Unknown"),
+                            "PIN command listed" to (state.pinSupported?.toString() ?: "Unknown"),
+                            "Candidate directories" to if (state.discoveredSockets.isEmpty()) "None observed" else state.discoveredSockets.joinToString("\n")
                         )
                     )
 

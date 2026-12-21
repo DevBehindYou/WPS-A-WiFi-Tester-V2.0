@@ -27,8 +27,8 @@ data class DeviceDiagnosticsData(
     val macAddress: String?,
     val isWifiEnabled: Boolean,
     val isLocationEnabled: Boolean,
-    val pbcSupported: Boolean,
-    val pinSupported: Boolean,
+    val pbcSupported: Boolean?,
+    val pinSupported: Boolean?,
     val discoveredSockets: List<String>,
     val wpaCliPath: String?,
     val availableCommands: Map<String, Boolean>
@@ -51,15 +51,15 @@ data class DeviceDiagnosticsData(
             appendLine()
             appendLine("## Wi-Fi Subsystem")
             appendLine("- **Active Interface:** ${activeInterface ?: "Not Detected"}")
-            appendLine("- **MAC Address:** ${macAddress ?: "Unknown"}")
+            appendLine("- **MAC Address:** [omitted]")
             appendLine("- **Wi-Fi Hardware Enabled:** $isWifiEnabled")
             appendLine("- **Location Services Enabled:** $isLocationEnabled")
             appendLine()
             appendLine("## Supplicant & WPS")
             appendLine("- **wpa_cli Path:** ${wpaCliPath ?: "Not found"}")
-            appendLine("- **WPS PBC Supported:** $pbcSupported")
-            appendLine("- **WPS PIN Supported:** $pinSupported")
-            appendLine("- **Discovered Sockets:** ${if (discoveredSockets.isEmpty()) "None" else discoveredSockets.joinToString(", ")}")
+            appendLine("- **PBC command listed:** ${pbcSupported ?: "Unknown"}")
+            appendLine("- **PIN command listed:** ${pinSupported ?: "Unknown"}")
+            appendLine("- **Candidate directories:** ${if (discoveredSockets.isEmpty()) "None" else discoveredSockets.joinToString(", ")}")
             appendLine()
             appendLine("## Available System Commands")
             availableCommands.forEach { (cmd, avail) ->
@@ -109,8 +109,8 @@ class DeviceDiagnostics @Inject constructor(
             macAddress = ifaceObj?.macAddress,
             isWifiEnabled = wifiScanner.isWifiEnabled(),
             isLocationEnabled = wifiScanner.isLocationEnabled(),
-            pbcSupported = wpsCaps?.isPbcSupported ?: false,
-            pinSupported = wpsCaps?.isPinSupported ?: false,
+            pbcSupported = wpsCaps?.takeIf { it.checked }?.isPbcSupported,
+            pinSupported = wpsCaps?.takeIf { it.checked }?.isPinSupported,
             discoveredSockets = wpsCaps?.discoveredSockets ?: emptyList(),
             wpaCliPath = wpsCaps?.wpaCliPath,
             availableCommands = commands

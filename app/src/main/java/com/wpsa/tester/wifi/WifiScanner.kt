@@ -6,14 +6,14 @@ import android.location.LocationManager
 import android.net.wifi.WifiManager
 import androidx.core.location.LocationManagerCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.withContext
-import com.wpsa.tester.core.logging.AppLogger
-import com.wpsa.tester.core.logging.LogLevel
-import com.wpsa.tester.root.SuCommandExecutor
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.wifi.WifiInfo
+import android.os.Build
+import android.os.SystemClock
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.*
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -23,12 +23,14 @@ data class WifiNetwork(
     val capabilities: String,
     val rssi: Int,
     val frequency: Int,
-    val isWpsAvailable: Boolean
+    val isWpsAvailable: Boolean,
+    val security: String = securityLabel(capabilities),
+    val seenAtMs: Long = 0
 ) {
     val band: String get() = when {
         frequency in 2400..2500 -> "2.4 GHz"
         frequency in 4900..5900 -> "5 GHz"
-        frequency > 5900 -> "6 GHz"
+        frequency in 5925..7125 -> "6 GHz"
         else -> "Unknown Band"
     }
 
@@ -40,164 +42,116 @@ data class WifiNetwork(
     }
 }
 
+internal fun securityLabel(flags: String, types: Set<Int> = emptySet()): String {
+    val caps = flags.uppercase()
+    val modes = mutableListOf<String>()
+    val sae = "SAE" in caps || (types.isNotEmpty() && WifiInfo.SECURITY_TYPE_SAE in types)
+    val personal = "PSK" in caps || (types.isNotEmpty() && WifiInfo.SECURITY_TYPE_PSK in types)
+    val enterprise = "EAP" in caps || (types.isNotEmpty() && WifiInfo.SECURITY_TYPE_EAP in types)
+    if (WifiInfo.SECURITY_TYPE_OWE in types || "OWE" in caps) modes += "Enhanced Open"
+    if (sae) modes += "WPA3"
+    if (personal) {
+        if ("WPA2" in caps || "RSN" in caps) modes += "WPA2"
+        if ("[WPA-" in caps) modes += "WPA"
+        if ("WPA" !in caps && "RSN" !in caps) modes += "PSK"
+    }
+    if (WifiInfo.SECURITY_TYPE_EAP_WPA3_ENTERPRISE in types ||
+        WifiInfo.SECURITY_TYPE_EAP_WPA3_ENTERPRISE_192_BIT in types || "SUITE_B_192" in caps ||
+        ("WPA3" in caps && enterprise)
+    ) modes += "WPA3 Enterprise"
+    if (enterprise && (modes.isEmpty() || WifiInfo.SECURITY_TYPE_EAP in types)) {
+        modes += when {
+            "WPA2" in caps -> "WPA2 Enterprise"
+            "[WPA-" in caps -> "WPA Enterprise"
+            else -> "Enterprise"
+        }
+    }
+    if (WifiInfo.SECURITY_TYPE_WEP in types || "WEP" in caps) modes += "WEP"
+    if (modes.isEmpty()) {
+        if ("WPA3" in caps) modes += "WPA3"
+        if ("WPA2" in caps) modes += "WPA2"
+        if ("[WPA-" in caps) modes += "WPA"
+    }
+    if (WifiInfo.SECURITY_TYPE_OPEN in types || "OWE_TRANSITION" in caps ||
+        (types.isEmpty() && caps == "[ESS]")
+    ) modes += "Open"
+    return modes.distinct().joinToString(" / ").ifEmpty { "Unknown" }
+}
+
+data class ScanSnapshot(val networks: List<WifiNetwork>, val message: String, val fresh: Boolean = false, val needsPermission: Boolean = false)
+
 @Singleton
-class WifiScanner @Inject constructor(
-    @ApplicationContext private val context: Context,
-    private val executor: SuCommandExecutor,
-    private val logger: AppLogger
-) {
-    private val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-    private val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+class WifiScanner @Inject constructor(@ApplicationContext private val context: Context) {
+    private val wifi = context.getSystemService(Context.WIFI_SERVICE) as WifiManager
+    private val location = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
 
-    private val _isScanning = MutableStateFlow(false)
-    val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
+    fun isWifiEnabled() = wifi.isWifiEnabled
+    fun isLocationEnabled() = LocationManagerCompat.isLocationEnabled(location)
+    fun permitted() = ContextCompat.checkSelfPermission(
+        context, android.Manifest.permission.ACCESS_FINE_LOCATION
+    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
-    fun isWifiEnabled(): Boolean {
-        return try {
-            wifiManager.isWifiEnabled
-        } catch (e: Exception) {
-            false
-        }
-    }
-
-    fun isLocationEnabled(): Boolean {
-        return try {
-            LocationManagerCompat.isLocationEnabled(locationManager)
-        } catch (e: Exception) {
-            false
-        }
+    fun blocker(): String? = when {
+        !isWifiEnabled() -> "Wi-Fi is off."
+        !permitted() -> "Allow precise location in App settings to scan for Wi-Fi."
+        !isLocationEnabled() -> "Turn on Location for Android Wi-Fi scans."
+        else -> null
     }
 
     @SuppressLint("MissingPermission")
-    suspend fun getNearbyNetworks(): List<WifiNetwork> = withContext(Dispatchers.IO) {
-        _isScanning.value = true
-        try {
-            logger.log("WifiScanner", "scan", "Querying framework scanResults...", level = LogLevel.DEBUG)
-            val frameworkResults = try {
-                wifiManager.scanResults.mapNotNull { result ->
-                    val bssid = result.BSSID ?: return@mapNotNull null
-                    val ssid = result.SSID?.takeIf { it.isNotBlank() } ?: "<Hidden SSID>"
-                    val caps = result.capabilities ?: ""
-                    WifiNetwork(
-                        ssid = ssid,
-                        bssid = bssid,
-                        capabilities = caps,
-                        rssi = result.level,
-                        frequency = result.frequency,
-                        isWpsAvailable = caps.contains("WPS", ignoreCase = true)
-                    )
+    @Suppress("DEPRECATION")
+    suspend fun scan(): ScanSnapshot {
+        blocker()?.let { return ScanSnapshot(emptyList(), it, needsPermission = !permitted()) }
+        val signal = CompletableDeferred<Boolean>()
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context, intent: Intent) {
+                if (intent.action == WifiManager.SCAN_RESULTS_AVAILABLE_ACTION) {
+                    signal.complete(intent.getBooleanExtra(WifiManager.EXTRA_RESULTS_UPDATED, false))
                 }
-            } catch (e: Exception) {
-                logger.log("WifiScanner", "scan", "Framework scanResults failed: ${e.message}", level = LogLevel.WARN)
-                emptyList()
             }
-
-            if (frameworkResults.isNotEmpty()) {
-                logger.log("WifiScanner", "scan", "Framework returned ${frameworkResults.size} networks", level = LogLevel.INFO)
-                return@withContext frameworkResults.sortedByDescending { it.rssi }
-            }
-
-            // Root fallback 1: cmd wifi list-scan-results
-            logger.log("WifiScanner", "scan", "Attempting root fallback via 'cmd wifi list-scan-results'", level = LogLevel.DEBUG)
-            val cmdResults = parseCmdWifiResults()
-            if (cmdResults.isNotEmpty()) {
-                logger.log("WifiScanner", "scan", "Root cmd wifi returned ${cmdResults.size} networks", level = LogLevel.INFO)
-                return@withContext cmdResults.sortedByDescending { it.rssi }
-            }
-
-            // Root fallback 2: wpa_cli scan_results
-            logger.log("WifiScanner", "scan", "Attempting root fallback via 'wpa_cli scan_results'", level = LogLevel.DEBUG)
-            val wpaResults = parseWpaCliResults()
-            logger.log("WifiScanner", "scan", "Root wpa_cli returned ${wpaResults.size} networks", level = LogLevel.INFO)
-            wpaResults.sortedByDescending { it.rssi }
-        } finally {
-            _isScanning.value = false
         }
-    }
-
-    @SuppressLint("MissingPermission")
-    fun startScan(): Boolean {
         return try {
-            wifiManager.startScan()
-        } catch (e: Exception) {
-            false
-        }
-    }
-
-    private suspend fun parseCmdWifiResults(): List<WifiNetwork> {
-        val res = executor.execute("cmd wifi list-scan-results")
-        if (!res.isSuccess) return emptyList()
-
-        val list = mutableListOf<WifiNetwork>()
-        // Format: BSSID Frequency RSSI Age(sec) SSID Flags
-        val bssidRegex = Regex("""([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}""")
-
-        for (line in res.stdout) {
-            val trimmed = line.trim()
-            if (trimmed.startsWith("BSSID") || trimmed.isEmpty()) continue
-            val match = bssidRegex.find(trimmed) ?: continue
-            val bssid = match.value
-            val afterBssid = trimmed.substring(match.range.last + 1).trim()
-            val tokens = afterBssid.split(Regex("""\s+"""))
-            if (tokens.size >= 3) {
-                val freq = tokens[0].toIntOrNull() ?: 2412
-                val rssiToken = tokens[1].substringBefore("(").toIntOrNull() ?: -70
-                // Flags are in brackets like [WPA-PSK-CCMP][WPS]
-                val flagsMatch = Regex("""(\[[^\]]+\])+""").find(afterBssid)
-                val flags = flagsMatch?.value ?: ""
-                val ssid = if (flagsMatch != null) {
-                    val idx = afterBssid.indexOf(flagsMatch.value)
-                    val candidate = afterBssid.substring(0, idx).trim()
-                    // Remove frequency and RSSI and Age tokens
-                    val remainingTokens = candidate.split(Regex("""\s+"""))
-                    if (remainingTokens.size >= 3) {
-                        remainingTokens.drop(3).joinToString(" ").ifBlank { "<Hidden SSID>" }
-                    } else candidate.ifBlank { "<Hidden SSID>" }
-                } else "<Unknown SSID>"
-
-                list.add(
-                    WifiNetwork(
-                        ssid = ssid,
-                        bssid = bssid,
-                        capabilities = flags,
-                        rssi = rssiToken,
-                        frequency = freq,
-                        isWpsAvailable = flags.contains("WPS", ignoreCase = true)
-                    )
-                )
+            ContextCompat.registerReceiver(
+                context, receiver, IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION),
+                ContextCompat.RECEIVER_EXPORTED
+            )
+            val started = SystemClock.elapsedRealtime()
+            val message = try {
+                when {
+                    !wifi.startScan() -> "Scan declined or throttled"
+                    withTimeoutOrNull(12_000) { signal.await() } != true -> "No scan update"
+                    else -> null
+                }
+            } finally {
+                context.unregisterReceiver(receiver)
             }
-        }
-        return list
-    }
-
-    private suspend fun parseWpaCliResults(): List<WifiNetwork> {
-        val res = executor.execute("wpa_cli scan_results")
-        if (!res.isSuccess) return emptyList()
-
-        val list = mutableListOf<WifiNetwork>()
-        // Format: bssid / frequency / signal level / flags / ssid
-        for (line in res.stdout) {
-            val parts = line.split("\t")
-            if (parts.size >= 4) {
-                val bssid = parts[0].trim()
-                if (!bssid.contains(":")) continue
-                val freq = parts[1].trim().toIntOrNull() ?: 2412
-                val rssi = parts[2].trim().toIntOrNull() ?: -70
-                val flags = parts[3].trim()
-                val ssid = if (parts.size >= 5) parts[4].trim().ifBlank { "<Hidden SSID>" } else "<Hidden SSID>"
-
-                list.add(
+            blocker()?.let { return ScanSnapshot(emptyList(), it, needsPermission = !permitted()) }
+            val rows = withContext(Dispatchers.IO) {
+                wifi.scanResults.mapNotNull { result ->
+                    val bssid = result.BSSID?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    val flags = result.capabilities.orEmpty()
+                    val types = if (Build.VERSION.SDK_INT >= 33) result.securityTypes.toSet() else emptySet()
                     WifiNetwork(
-                        ssid = ssid,
-                        bssid = bssid,
-                        capabilities = flags,
-                        rssi = rssi,
-                        frequency = freq,
-                        isWpsAvailable = flags.contains("WPS", ignoreCase = true)
+                        result.SSID?.ifBlank { null } ?: "<Hidden SSID>", bssid, flags,
+                        result.level, result.frequency, "[WPS]" in flags.uppercase(),
+                        securityLabel(flags, types), result.timestamp / 1000L
                     )
-                )
+                }.sortedByDescending { it.seenAtMs }.distinctBy { it.bssid }.sortedByDescending { it.rssi }
             }
+            val current = message == null && rows.all { it.seenAtMs >= started }
+            val status = when {
+                message != null && rows.isEmpty() -> "$message. No cached results."
+                message != null -> "$message. Showing cached results."
+                rows.isEmpty() -> "Scan complete. No nearby networks found."
+                !current -> "Scan includes cached results."
+                else -> "Scan complete."
+            }
+            ScanSnapshot(rows, status, current)
+        } catch (_: SecurityException) {
+            ScanSnapshot(emptyList(), "Scan permission unavailable. Check App settings.", needsPermission = true)
+        } catch (e: RuntimeException) {
+            if (e is CancellationException) throw e
+            ScanSnapshot(emptyList(), "Android could not return scan results.")
         }
-        return list
     }
 }

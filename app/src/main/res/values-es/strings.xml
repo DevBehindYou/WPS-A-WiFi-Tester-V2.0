@@ -92,4 +92,15 @@
     <string name="root_required_title">Se requiere acceso root</string>
     <string name="root_required_description">WPS/A Tester requiere acceso root para comunicarse directamente con las interfaces de control de wpa_supplicant debido a las restricciones de las API de Wi-Fi de Android moderno.</string>
     <string name="root_required_message">Se requiere acceso root para operaciones WPS</string>
+
+    <!-- Developer and optional support -->
+    <string name="developer">Desarrollador</string>
+    <string name="developer_summary">DevBehindYou · Sobre el creador</string>
+    <string name="developer_intro">Soy Ashutosh Sharma, desarrollador independiente y responsable de WPS/A Tester. Quiero que sepas qué anuncia tu router y qué puede verificar tu teléfono.</string>
+    <string name="development_support">Apoya el desarrollo</string>
+    <string name="support_reason">Tu apoyo me ayuda a probar las correcciones en más teléfonos Android y routers. WPS/A Tester seguirá siendo una aplicación gratuita y de código abierto.</string>
+    <string name="support_on_kofi">Apoyar en Ko-fi</string>
+    <string name="external_links">El apoyo es opcional. Los enlaces se abren fuera de la aplicación.</string>
+    <string name="developer_website">Sitio web</string>
+    <string name="link_unavailable">No se puede abrir el enlace. Mantén pulsada la dirección para copiarla.</string>
 </resources>

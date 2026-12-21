@@ -8,6 +8,7 @@ enum class WpsState {
     ASSOCIATING,
     OBTAINING_IP,
     CONNECTED,
+    UNCONFIRMED,
     FAILED,
     TIMED_OUT,
     CANCELLED,

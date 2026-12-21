@@ -3,7 +3,13 @@ package com.wpsa.tester.ui.viewmodels
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.advanceTimeBy
+import com.wpsa.tester.wifi.ScanSnapshot
+import com.wpsa.tester.wps.WpaSupplicantDetector
+import com.wpsa.tester.wps.WpsCapabilities
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -31,6 +37,7 @@ import com.wpsa.tester.wps.WpsState
 @OptIn(ExperimentalCoroutinesApi::class)
 class ScannerViewModelTest {
 
+    private val detector = mock(WpaSupplicantDetector::class.java)
     private val testDispatcher = StandardTestDispatcher()
     private lateinit var rootManager: RootManager
     private lateinit var wifiScanner: WifiScanner
@@ -54,7 +61,6 @@ class ScannerViewModelTest {
         settingsRepository = mock(SettingsRepository::class.java)
 
         `when`(rootManager.rootState).thenReturn(MutableStateFlow(RootState.GRANTED))
-        `when`(wifiScanner.isScanning).thenReturn(MutableStateFlow(false))
         `when`(wifiScanner.isWifiEnabled()).thenReturn(true)
         `when`(wifiScanner.isLocationEnabled()).thenReturn(true)
         `when`(settingsRepository.settings).thenReturn(MutableStateFlow(AppSettings()))
@@ -66,6 +72,8 @@ class ScannerViewModelTest {
             supplicantAdapter = supplicantAdapter,
             pinManager = pinManager,
             settingsRepository = settingsRepository,
+            detector = detector,
+            verifier = mock(com.wpsa.tester.wifi.ConnectivityVerifier::class.java),
             logger = logger
         )
     }
@@ -95,14 +103,13 @@ class ScannerViewModelTest {
             isWpsAvailable = true
         )
 
-        `when`(supplicantAdapter.startPbc("wlan0", "00:11:22:33:44:55"))
-            .thenReturn(flowOf(WpsState.WAITING_FOR_ROUTER, WpsState.CONNECTED))
-
         viewModel.selectNetworkForPbc(network)
 
         val state = viewModel.uiState.value
         assertEquals(network, state.targetNetwork)
         assertTrue(state.showWpsProgressDialog)
+        assertEquals(WpsState.UNSUPPORTED, state.wpsState)
+        org.mockito.Mockito.verifyNoInteractions(supplicantAdapter)
     }
 
     @Test
@@ -111,5 +118,41 @@ class ScannerViewModelTest {
         assertTrue(viewModel.validatePin("1234"))
         assertFalse(viewModel.validatePin("12345"))
         assertFalse(viewModel.validatePin("12345678"))
+    }
+    private suspend fun simulateSession() {
+        val network = WifiNetwork("Fixture", "00:11:22:33:44:55", "[WPS]", -50, 2412, true)
+        `when`(wifiScanner.scan()).thenReturn(ScanSnapshot(listOf(network), "Fixture", true))
+        `when`(wifiInterfaceDetector.detectActiveInterface()).thenReturn(WifiInterface("mock"))
+        `when`(detector.detectWpsCapabilities()).thenReturn(WpsCapabilities(true, false, checked = true))
+        `when`(supplicantAdapter.startPbc("mock", network.bssid)).thenReturn(flow {
+            emit(WpsState.WAITING_FOR_ROUTER)
+            delay(200_000)
+            emit(WpsState.CONNECTED)
+        })
+        viewModel.refreshSystemState()
+        viewModel.scanNetworks()
+        testDispatcher.scheduler.runCurrent()
+        viewModel.selectNetworkForPbc(network)
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(WpsState.WAITING_FOR_ROUTER, viewModel.uiState.value.wpsState)
+    }
+
+    @Test fun cancellationIgnoresLateResults() = runTest(testDispatcher) {
+        simulateSession()
+        viewModel.cancelActiveWps()
+        runCurrent()
+        assertEquals(WpsState.CANCELLED, viewModel.uiState.value.wpsState)
+        viewModel.dismissWpsProgressDialog()
+        advanceTimeBy(250_000)
+        assertEquals(WpsState.IDLE, viewModel.uiState.value.wpsState)
+        org.mockito.Mockito.verify(supplicantAdapter).cancel("mock")
+    }
+
+    @Test fun settingsDeadlineStopsObservation() = runTest(testDispatcher) {
+        `when`(settingsRepository.settings).thenReturn(MutableStateFlow(AppSettings(wpsTimeoutSec = 30)))
+        simulateSession()
+        advanceTimeBy(30_001)
+        assertEquals(WpsState.TIMED_OUT, viewModel.uiState.value.wpsState)
+        org.mockito.Mockito.verify(supplicantAdapter).cancel("mock")
     }
 }

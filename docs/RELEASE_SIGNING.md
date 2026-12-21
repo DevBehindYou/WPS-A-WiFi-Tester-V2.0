@@ -94,15 +94,8 @@ Get-FileHash "app/build/outputs/apk/open/release/app-open-release.apk" -Algorith
 
 ## 7. Installation & Update Verification
 
-### Fresh Installation
-When replacing a previous debug build:
-```powershell
-adb uninstall com.wpsa.tester
-adb install -r "app/build/outputs/apk/open/release/app-open-release.apk"
-```
+### Installation checks
 
-### Direct Update (Same-Key)
-Subsequent releases signed with the same key update seamlessly without uninstalling or losing data:
-```powershell
-adb install -r "app/build/outputs/apk/open/release/app-open-release.apk"
-```
+Debug builds install separately as `com.wpsa.tester.debug`. A production update keeps `com.wpsa.tester`, increments the version code and must use the original signing key. Compare the certificate above before performing any upgrade test.
+
+On a dedicated test device with the signed previous release installed, record a non-sensitive preference, install the verified update in place, confirm that the preference survived and check the displayed version. Do not uninstall the previous release when testing an upgrade.

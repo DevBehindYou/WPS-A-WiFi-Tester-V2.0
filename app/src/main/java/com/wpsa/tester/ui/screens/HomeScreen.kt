@@ -15,6 +15,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.res.stringResource
+import com.wpsa.tester.R
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,7 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.wpsa.tester.root.RootState
 import com.wpsa.tester.ui.components.WpsDialog
 import com.wpsa.tester.ui.components.WpsMethodSheet
@@ -44,12 +46,13 @@ fun HomeScreen(
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
+    val requestLocation = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
+    ) { viewModel.onResume() }
 
-    // Trigger initial scan when root is confirmed granted
-    LaunchedEffect(uiState.rootStatus) {
-        if (uiState.rootStatus == RootState.GRANTED && uiState.networks.isEmpty()) {
-            viewModel.scanNetworks()
-        }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        viewModel.onResume()
+        onPauseOrDispose { }
     }
 
     Scaffold(
@@ -66,7 +69,7 @@ fun HomeScreen(
                             tint = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "WPS/A Tester",
+                            text = stringResource(R.string.app_name),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
                         )
@@ -100,7 +103,9 @@ fun HomeScreen(
             DeviceReadinessCard(
                 rootStatus = uiState.rootStatus,
                 isWifiEnabled = uiState.isWifiEnabled,
-                activeInterface = uiState.activeInterface
+                activeInterface = uiState.activeInterface,
+                methodsChecked = uiState.methods?.checked == true,
+                onCheck = viewModel::refreshSystemState
             )
 
             // Warning: Wi-Fi Disabled Banner
@@ -165,8 +170,8 @@ fun HomeScreen(
                         ) {
                             Icon(Icons.Default.LocationOff, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
                             Column {
-                                Text("Location Services Off", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                Text("Android throttles Wi-Fi scanning when location is off.", style = MaterialTheme.typography.bodySmall)
+                                Text(stringResource(R.string.location_services_disabled), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text(stringResource(R.string.enable_location_for_wifi), style = MaterialTheme.typography.bodySmall)
                             }
                         }
                         Button(
@@ -180,87 +185,31 @@ fun HomeScreen(
                 }
             }
 
-            // Network Scanner Header
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Dimensions.screenPadding, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Nearby Networks (${uiState.networks.size})",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                if (uiState.isScanning) {
-                    Text(
-                        text = "Scanning…",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+            val message = uiState.statusMessage.orEmpty()
+            Column(Modifier.padding(horizontal = Dimensions.screenPadding, vertical = 6.dp)) {
+                Text("Nearby networks (${uiState.networks.size})", style = MaterialTheme.typography.titleMedium)
+                Text(if (uiState.isScanning) stringResource(R.string.scanning) else message, style = MaterialTheme.typography.bodySmall)
+                if (uiState.needsPermission && uiState.isWifiEnabled) {
+                    Row(Modifier.fillMaxWidth()) {
+                        TextButton(modifier = Modifier.weight(1f), onClick = {
+                            requestLocation.launch(arrayOf(
+                                android.Manifest.permission.ACCESS_COARSE_LOCATION,
+                                android.Manifest.permission.ACCESS_FINE_LOCATION
+                            ))
+                        }) { Text(stringResource(R.string.grant_permissions)) }
+                        TextButton(modifier = Modifier.weight(1f), onClick = {
+                            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                android.net.Uri.fromParts("package", context.packageName, null)))
+                        }) { Text(stringResource(R.string.open_app_settings)) }
+                    }
                 }
             }
-
-            // Networks List
-            if (uiState.networks.isEmpty() && !uiState.isScanning) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(32.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.WifiFind,
-                            contentDescription = null,
-                            modifier = Modifier.size(56.dp),
-                            tint = MaterialTheme.colorScheme.outline
-                        )
-                        Text(
-                            text = "No Wi-Fi Networks Found",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Ensure Wi-Fi and Location are enabled, then tap Scan to search for nearby access points.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Button(
-                            onClick = { viewModel.scanNetworks() },
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(Icons.Default.Refresh, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Scan Networks")
-                        }
-                    }
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        start = Dimensions.screenPadding,
-                        end = Dimensions.screenPadding,
-                        bottom = 16.dp
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(Dimensions.listSpacing)
-                ) {
-                    items(
-                        items = uiState.networks,
-                        key = { it.bssid }
-                    ) { network ->
-                        NetworkCard(
-                            network = network,
-                            onCardClick = { viewModel.openMethodSheet(network) },
-                            onConnectPbc = { viewModel.selectNetworkForPbc(network) },
-                            onConnectPin = { viewModel.openPinDialog(network) }
-                        )
-                    }
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = Dimensions.screenPadding, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(Dimensions.listSpacing)
+            ) {
+                items(uiState.networks, key = { it.bssid }) { network ->
+                    NetworkCard(network) { viewModel.openMethodSheet(network) }
                 }
             }
         }
@@ -268,7 +217,11 @@ fun HomeScreen(
 
     // Modal Bottom Sheet for WPS Connection Method Selection
     uiState.selectedNetworkForSheet?.let { network ->
+        val enabled = uiState.fresh && network.isWpsAvailable && uiState.methods?.checked == true &&
+            uiState.activeInterface != null && uiState.rootStatus == RootState.GRANTED
         WpsMethodSheet(
+            allowPbc = enabled && uiState.methods?.isPbcSupported == true,
+            allowPin = enabled && uiState.methods?.isPinSupported == true,
             network = network,
             onDismiss = { viewModel.dismissMethodSheet() },
             onSelectPbc = { viewModel.selectNetworkForPbc(it) },
@@ -280,6 +233,8 @@ fun HomeScreen(
     if (uiState.showWpsProgressDialog && uiState.targetNetwork != null) {
         WpsDialog(
             state = uiState.wpsState,
+            keepAwake = uiState.keepAwake,
+            validated = uiState.internetValidated,
             networkName = uiState.targetNetwork!!.ssid.ifBlank { uiState.targetNetwork!!.bssid },
             onCancel = { viewModel.cancelActiveWps() },
             onDismiss = { viewModel.dismissWpsProgressDialog() }
@@ -302,7 +257,9 @@ fun HomeScreen(
 fun DeviceReadinessCard(
     rootStatus: RootState,
     isWifiEnabled: Boolean,
-    activeInterface: String?
+    activeInterface: String?,
+    methodsChecked: Boolean,
+    onCheck: () -> Unit
 ) {
     Card(
         shape = RoundedCornerShape(Dimensions.cardCornerRadius),
@@ -323,7 +280,7 @@ fun DeviceReadinessCard(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = if (activeInterface != null) "Iface: $activeInterface" else "Iface: Auto",
+                    text = activeInterface ?: "Interface unknown",
                     style = MonospaceSmall,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -338,6 +295,7 @@ fun DeviceReadinessCard(
                 // Root Status
                 val (rootColor, rootText) = when (rootStatus) {
                     RootState.GRANTED -> Pair(StatusSuccess, "Root Granted")
+                    RootState.UNKNOWN -> Pair(StatusWarning, "Unchecked")
                     RootState.DENIED -> Pair(StatusError, "Root Denied")
                     RootState.CHECKING -> Pair(StatusWarning, "Checking Root")
                     else -> Pair(MaterialTheme.colorScheme.outline, "Unavailable")
@@ -352,12 +310,9 @@ fun DeviceReadinessCard(
                 }
                 StatusIndicatorItem(label = "Wi-Fi", value = wifiText, color = wifiColor)
 
-                // WPS Stack
-                StatusIndicatorItem(
-                    label = "WPS Stack",
-                    value = if (rootStatus == RootState.GRANTED) "Ready" else "Limited",
-                    color = if (rootStatus == RootState.GRANTED) StatusSuccess else StatusWarning
-                )
+                TextButton(onClick = onCheck, enabled = rootStatus != RootState.CHECKING) {
+                    Text(if (methodsChecked) "Recheck WPS" else "Check root")
+                }
             }
         }
     }
@@ -393,9 +348,7 @@ fun StatusIndicatorItem(label: String, value: String, color: Color) {
 @Composable
 fun NetworkCard(
     network: WifiNetwork,
-    onCardClick: () -> Unit,
-    onConnectPbc: () -> Unit,
-    onConnectPin: () -> Unit
+    onCardClick: () -> Unit
 ) {
     Card(
         shape = RoundedCornerShape(Dimensions.cardCornerRadius),
@@ -453,79 +406,17 @@ fun NetworkCard(
 
             Spacer(Modifier.height(10.dp))
 
-            // Badges Row: WPS support, Band, Security
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                if (network.isWpsAvailable) {
-                    SuggestionChip(
-                        onClick = onCardClick,
-                        label = { Text("WPS AVAILABLE", fontWeight = FontWeight.Bold, fontSize = 10.sp) },
-                        colors = SuggestionChipDefaults.suggestionChipColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            labelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        ),
-                        border = null
-                    )
-                }
-
-                SuggestionChip(
-                    onClick = onCardClick,
-                    label = { Text(network.band, fontSize = 10.sp) },
-                    colors = SuggestionChipDefaults.suggestionChipColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                    ),
-                    border = null
-                )
-
-                SuggestionChip(
-                    onClick = onCardClick,
-                    label = {
-                        val secText = when {
-                            network.capabilities.contains("WPA3", ignoreCase = true) -> "WPA3"
-                            network.capabilities.contains("WPA2", ignoreCase = true) -> "WPA2"
-                            network.capabilities.contains("WPA", ignoreCase = true) -> "WPA"
-                            network.capabilities.contains("WEP", ignoreCase = true) -> "WEP"
-                            else -> "Open"
-                        }
-                        Text(secText, fontSize = 10.sp)
-                    },
-                    colors = SuggestionChipDefaults.suggestionChipColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                    ),
-                    border = null
-                )
+            Text("${network.band}  ·  ${network.security}", style = MaterialTheme.typography.bodyMedium)
+            val observed = remember(network.seenAtMs) {
+                val time = System.currentTimeMillis() - (android.os.SystemClock.elapsedRealtime() - network.seenAtMs)
+                if (network.seenAtMs > 0) java.text.DateFormat.getTimeInstance().format(java.util.Date(time))
+                else "Unknown"
             }
-
-            Spacer(Modifier.height(10.dp))
-
-            // Action Buttons
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Button(
-                    onClick = onConnectPbc,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Icon(Icons.Default.RadioButtonChecked, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Push Button")
-                }
-
-                OutlinedButton(
-                    onClick = onConnectPin,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("WPS PIN")
-                }
-            }
+            Text(
+                "${if (network.isWpsAvailable) "WPS advertised" else "WPS not observed"}  ·  Seen $observed",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

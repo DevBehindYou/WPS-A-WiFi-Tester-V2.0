@@ -11,7 +11,12 @@ class RootCapabilityDetector @Inject constructor(
     private val executor: SuCommandExecutor
 ) {
     suspend fun isRootAvailable(): Boolean = withContext(Dispatchers.IO) {
-        Shell.isAppGrantedRoot() != false && Shell.getShell().isRoot
+        try {
+            Shell.isAppGrantedRoot() != false && Shell.getShell().isRoot
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            false
+        }
     }
 
     suspend fun getUid(): String {

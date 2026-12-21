@@ -2,6 +2,13 @@ package com.wpsa.tester.wps
 
 object WpsEventParser {
 
+    // The session managers only consume connection progress here. A completed
+    // status is never sufficient evidence of a new association by itself.
+    fun connectionProgress(status: String): WpsState? = status.lineSequence()
+        .firstOrNull { it.trimStart().startsWith("wpa_state=") }
+        ?.let(::parseEvent)
+        ?.takeIf { it == WpsState.OBTAINING_IP || it == WpsState.ASSOCIATING || it == WpsState.AUTHENTICATING }
+
     /**
      * Parses a wpa_supplicant event or status line into a corresponding [WpsState].
      * Preserves robustness by returning null on unrecognized messages without throwing.
@@ -10,7 +17,7 @@ object WpsEventParser {
         val trimmed = event.trim()
         return when {
             trimmed.contains("WPS-SUCCESS", ignoreCase = true) ||
-                    trimmed.contains("wpa_state=COMPLETED", ignoreCase = true) -> WpsState.CONNECTED
+                    trimmed.contains("wpa_state=COMPLETED", ignoreCase = true) -> WpsState.OBTAINING_IP
 
             trimmed.contains("wpa_state=OBTAINING_IP", ignoreCase = true) -> WpsState.OBTAINING_IP
 

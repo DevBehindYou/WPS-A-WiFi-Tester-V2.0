@@ -22,13 +22,13 @@ class WpsPinManager @Inject constructor(
      */
     suspend fun startWpsPin(interfaceName: String, bssid: String, pin: String): Flow<WpsState> = flow {
         if (!ifaceRegex.matches(interfaceName)) {
-            logger.log("WpsPinManager", "startWpsPin", "Invalid interface rejected: $interfaceName", level = LogLevel.ERROR)
+            logger.log("WpsPinManager", "startWpsPin", "Invalid interface rejected", level = LogLevel.ERROR)
             emit(WpsState.FAILED)
             return@flow
         }
 
         if (!bssidRegex.matches(bssid)) {
-            logger.log("WpsPinManager", "startWpsPin", "Invalid BSSID rejected: $bssid", level = LogLevel.ERROR)
+            logger.log("WpsPinManager", "startWpsPin", "Invalid BSSID rejected", level = LogLevel.ERROR)
             emit(WpsState.FAILED)
             return@flow
         }
@@ -40,42 +40,28 @@ class WpsPinManager @Inject constructor(
         }
 
         emit(WpsState.PREPARING)
-        logger.log("WpsPinManager", "startWpsPin", "Starting WPS PIN for $bssid on $interfaceName", level = LogLevel.INFO)
+        logger.log("WpsPinManager", "startWpsPin", "Starting WPS PIN", level = LogLevel.INFO)
 
         val res = executor.executeEscaped("wpa_cli", "-i", interfaceName, "wps_pin", bssid, pin.trim())
         if (!res.isSuccess || res.outString.contains("FAIL")) {
-            logger.log("WpsPinManager", "startWpsPin", "wps_pin command failed: ${res.outString}", level = LogLevel.ERROR)
+            logger.log("WpsPinManager", "startWpsPin", "wps_pin command failed", level = LogLevel.ERROR)
             emit(WpsState.FAILED)
             return@flow
         }
 
         emit(WpsState.AUTHENTICATING)
 
-        var timeoutCounter = 0
-        val maxTimeout = 60 // 60s timeout for PIN negotiation
-
-        while (timeoutCounter < maxTimeout) {
+        // The session owner enforces the user's wall-clock deadline.
+        while (true) {
             delay(1000)
-            timeoutCounter++
-
             val statusRes = executor.executeEscaped("wpa_cli", "-i", interfaceName, "status")
             if (statusRes.isSuccess) {
-                val statusStr = statusRes.outString
-                if (statusStr.contains("wpa_state=COMPLETED")) {
-                    emit(WpsState.OBTAINING_IP)
-                    delay(2000)
-                    emit(WpsState.CONNECTED)
-                    return@flow
-                } else if (statusStr.contains("wpa_state=ASSOCIATING")) {
-                    emit(WpsState.ASSOCIATING)
-                } else if (statusStr.contains("wpa_state=AUTHENTICATING")) {
-                    emit(WpsState.AUTHENTICATING)
-                }
+                val progress = WpsEventParser.connectionProgress(statusRes.outString) ?: continue
+                emit(progress)
+                if (progress == WpsState.OBTAINING_IP) return@flow
             }
         }
 
-        emit(WpsState.TIMED_OUT)
-        executor.executeEscaped("wpa_cli", "-i", interfaceName, "wps_cancel")
     }
 
     /**

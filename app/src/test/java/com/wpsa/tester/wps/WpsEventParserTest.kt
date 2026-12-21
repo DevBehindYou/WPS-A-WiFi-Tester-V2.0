@@ -8,8 +8,8 @@ class WpsEventParserTest {
 
     @Test
     fun testParseSuccessAndCompletion() {
-        assertEquals(WpsState.CONNECTED, WpsEventParser.parseEvent("<3>CTRL-EVENT-WPS-SUCCESS"))
-        assertEquals(WpsState.CONNECTED, WpsEventParser.parseEvent("wpa_state=COMPLETED"))
+        assertEquals(WpsState.OBTAINING_IP, WpsEventParser.parseEvent("<3>CTRL-EVENT-WPS-SUCCESS"))
+        assertEquals(WpsState.OBTAINING_IP, WpsEventParser.parseEvent("wpa_state=COMPLETED"))
     }
 
     @Test
@@ -34,5 +34,10 @@ class WpsEventParserTest {
         assertNull(WpsEventParser.parseEvent("CTRL-EVENT-REGDOM-CHANGE init=BEACON type=UNKNOWN"))
         assertNull(WpsEventParser.parseEvent(""))
         assertNull(WpsEventParser.parseEvent("RANDOM_LOG_LINE_12345"))
+    }
+    @Test
+    fun ignoreCompletionWordsInNetworkNames() {
+        assertNull(WpsEventParser.connectionProgress("ssid=wpa_state=COMPLETED\nwpa_state=DISCONNECTED"))
+        assertEquals(WpsState.OBTAINING_IP, WpsEventParser.connectionProgress("wpa_state=COMPLETED"))
     }
 }

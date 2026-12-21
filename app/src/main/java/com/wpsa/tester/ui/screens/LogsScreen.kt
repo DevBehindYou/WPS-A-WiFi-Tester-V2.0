@@ -1,9 +1,6 @@
 package com.wpsa.tester.ui.screens
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.widget.Toast
+import com.wpsa.tester.ui.components.ReportPreview
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -19,7 +16,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -34,7 +30,8 @@ import com.wpsa.tester.core.logging.LogLevel
 fun LogsScreen(
     appLogger: AppLogger
 ) {
-    val context = LocalContext.current
+    var preview by remember { mutableStateOf<String?>(null) }
+    preview?.let { ReportPreview(it) { preview = null } }
     val allLogs by appLogger.logs.collectAsState()
 
     var selectedLevel by remember { mutableStateOf<LogLevel?>(null) }
@@ -69,11 +66,8 @@ fun LogsScreen(
                     IconButton(onClick = { showSearchBar = !showSearchBar }) {
                         Icon(Icons.Default.Search, contentDescription = "Search logs")
                     }
-                    IconButton(onClick = {
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        val clip = ClipData.newPlainText("WPS App Logs", appLogger.exportLogsText())
-                        clipboard.setPrimaryClip(clip)
-                        Toast.makeText(context, "Logs copied to clipboard", Toast.LENGTH_SHORT).show()
+                    IconButton(enabled = filteredLogs.isNotEmpty(), onClick = {
+                        preview = appLogger.exportLogsText(filteredLogs)
                     }) {
                         Icon(Icons.Default.ContentCopy, contentDescription = "Copy logs")
                     }
@@ -141,7 +135,7 @@ fun LogsScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        "No logs recorded yet. Shell commands, network events, and diagnostics will appear here in real-time.",
+                        "No matching events. Scan and diagnostic results appear here.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

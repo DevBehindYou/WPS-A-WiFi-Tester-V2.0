@@ -23,16 +23,26 @@ import com.wpsa.tester.wps.WpsState
 fun WpsDialog(
     state: WpsState,
     networkName: String,
+    validated: Boolean,
+    keepAwake: Boolean,
     onCancel: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val isTerminal = state in listOf(
         WpsState.CONNECTED,
+        WpsState.UNCONFIRMED,
         WpsState.FAILED,
         WpsState.TIMED_OUT,
         WpsState.CANCELLED,
         WpsState.UNSUPPORTED
     )
+
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(view, keepAwake, isTerminal) {
+        val prior = view.keepScreenOn
+        if (keepAwake && !isTerminal) view.keepScreenOn = true
+        onDispose { view.keepScreenOn = prior }
+    }
 
     AlertDialog(
         onDismissRequest = {
@@ -46,7 +56,7 @@ fun WpsDialog(
             ) {
                 Icon(Icons.Default.Wifi, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Text(
-                    text = "WPS Connection",
+                    text = androidx.compose.ui.res.stringResource(com.wpsa.tester.R.string.wps_connection),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
@@ -95,27 +105,30 @@ fun WpsDialog(
                             }
                             WpsState.OBTAINING_IP -> {
                                 CircularProgressIndicator(modifier = Modifier.size(48.dp))
-                                Text("WPS handshake complete! Requesting DHCP IP...", style = MaterialTheme.typography.bodyMedium)
+                                Text("Checking the selected access point and local address…", style = MaterialTheme.typography.bodyMedium)
                             }
                             WpsState.CONNECTED -> {
                                 Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF4CAF50), modifier = Modifier.size(56.dp))
                                 Text(
-                                    "Connected Successfully!",
+                                    "New Wi-Fi connection observed",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF4CAF50)
                                 )
-                                Text("Your device is now securely connected to $networkName.", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                                Text(if (validated) "Local address assigned. Android validated internet access." else "Local address assigned. Internet access unconfirmed.", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                            }
+                            WpsState.UNCONFIRMED -> {
+                                Text("Could not verify a new connection to this access point with a local IP address.")
                             }
                             WpsState.FAILED -> {
                                 Icon(Icons.Default.Error, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(56.dp))
-                                Text("WPS Handshake Failed", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
-                                Text("The access point rejected the session or supplicant encountered an error.", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                                Text("Session failed", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                                Text("The phone could not complete the session. Check device diagnostics.", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
                             }
                             WpsState.TIMED_OUT -> {
                                 Icon(Icons.Default.HourglassEmpty, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(56.dp))
                                 Text("WPS Session Timed Out", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
-                                Text("No WPS PBC button press detected within the timeout window.", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                                Text("The session reached its time limit without a confirmed result.", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
                             }
                             WpsState.CANCELLED -> {
                                 Icon(Icons.Default.Cancel, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(56.dp))
@@ -124,7 +137,7 @@ fun WpsDialog(
                             WpsState.UNSUPPORTED -> {
                                 Icon(Icons.Default.Error, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(56.dp))
                                 Text("WPS Not Supported", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error)
-                                Text("The target router does not support or has locked WPS.", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                                Text("Refresh the scan and check device support before retrying.", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
                             }
                         }
                     }
@@ -134,7 +147,7 @@ fun WpsDialog(
         confirmButton = {
             if (isTerminal) {
                 Button(onClick = onDismiss) {
-                    Text("Close")
+                    Text(androidx.compose.ui.res.stringResource(com.wpsa.tester.R.string.close))
                 }
             }
         },

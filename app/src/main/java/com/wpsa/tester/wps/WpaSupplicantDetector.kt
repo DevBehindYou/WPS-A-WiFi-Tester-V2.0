@@ -12,7 +12,8 @@ data class WpsCapabilities(
     val isPbcSupported: Boolean,
     val isPinSupported: Boolean,
     val discoveredSockets: List<String> = emptyList(),
-    val wpaCliPath: String? = null
+    val wpaCliPath: String? = null,
+    val checked: Boolean = false
 )
 
 @Singleton
@@ -48,6 +49,7 @@ class WpaSupplicantDetector @Inject constructor(
         // Check supported commands via wpa_cli help or string inspection
         var pbc = false
         var pin = false
+        var checked = false
 
         if (wpaCliPath != null) {
             val helpRes = executor.execute("wpa_cli help")
@@ -55,10 +57,7 @@ class WpaSupplicantDetector @Inject constructor(
                 val output = helpRes.outString
                 pbc = output.contains("wps_pbc", ignoreCase = true)
                 pin = output.contains("wps_pin", ignoreCase = true)
-            } else {
-                // Default to true if wpa_cli is present on Android (standard build includes WPS)
-                pbc = true
-                pin = true
+                checked = output.isNotBlank()
             }
         }
 
@@ -73,7 +72,8 @@ class WpaSupplicantDetector @Inject constructor(
             isPbcSupported = pbc,
             isPinSupported = pin,
             discoveredSockets = discoveredSockets,
-            wpaCliPath = wpaCliPath
+            wpaCliPath = wpaCliPath,
+            checked = checked
         )
     }
 }

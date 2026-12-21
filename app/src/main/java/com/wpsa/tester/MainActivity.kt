@@ -1,13 +1,9 @@
 package com.wpsa.tester
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -20,7 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -39,11 +34,11 @@ import com.wpsa.tester.ui.screens.SettingsScreen
 import com.wpsa.tester.ui.theme.WpsTheme
 import javax.inject.Inject
 
-sealed class Screen(val route: String, val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
-    data object Networks : Screen("networks", "Networks", Icons.Default.Wifi)
-    data object Diagnostics : Screen("diagnostics", "Diagnostics", Icons.Default.Sensors)
-    data object Logs : Screen("logs", "Logs", Icons.AutoMirrored.Filled.Article)
-    data object Settings : Screen("settings", "Settings", Icons.Default.Settings)
+sealed class Screen(val route: String, val title: Int, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    data object Networks : Screen("networks", R.string.nav_networks, Icons.Default.Wifi)
+    data object Diagnostics : Screen("diagnostics", R.string.nav_diagnostics, Icons.Default.Sensors)
+    data object Logs : Screen("logs", R.string.nav_logs, Icons.AutoMirrored.Filled.Article)
+    data object Settings : Screen("settings", R.string.nav_settings, Icons.Default.Settings)
 }
 
 @AndroidEntryPoint
@@ -58,26 +53,14 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var settingsRepository: SettingsRepository
 
-    private val requestPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { permissions ->
-        val grantedCount = permissions.values.count { it }
-        appLogger.log(
-            component = "MainActivity",
-            operation = "permissions_result",
-            result = "Granted $grantedCount of ${permissions.size} permissions"
-        )
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        requestRequiredPermissions()
-
         setContent {
             val settings by settingsRepository.settings.collectAsStateWithLifecycle()
+            androidx.compose.runtime.SideEffect { appLogger.verbose = settings.enableVerboseLogging }
             val isSystemDark = isSystemInDarkTheme()
             val isDarkTheme = when (settings.themeMode) {
                 "LIGHT" -> false
@@ -95,23 +78,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun requestRequiredPermissions() {
-        val permissions = mutableListOf(
-            Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.ACCESS_COARSE_LOCATION
-        )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            permissions.add(Manifest.permission.NEARBY_WIFI_DEVICES)
-        }
-
-        val missing = permissions.filter {
-            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
-        }
-
-        if (missing.isNotEmpty()) {
-            requestPermissionLauncher.launch(missing.toTypedArray())
-        }
-    }
 }
 
 @Composable
@@ -163,8 +129,8 @@ fun MainAppContent(
                                     }
                                 }
                             },
-                            icon = { Icon(screen.icon, contentDescription = screen.title) },
-                            label = { Text(screen.title) }
+                            icon = { Icon(screen.icon, contentDescription = androidx.compose.ui.res.stringResource(screen.title)) },
+                            label = { Text(androidx.compose.ui.res.stringResource(screen.title)) }
                         )
                     }
                 }
@@ -209,8 +175,8 @@ fun MainAppContent(
                                         }
                                     }
                                 },
-                                icon = { Icon(screen.icon, contentDescription = screen.title) },
-                                label = { Text(screen.title) }
+                                icon = { Icon(screen.icon, contentDescription = androidx.compose.ui.res.stringResource(screen.title)) },
+                                label = { Text(androidx.compose.ui.res.stringResource(screen.title)) }
                             )
                         }
                     }
