@@ -13,6 +13,10 @@
 [![Privacy](https://img.shields.io/badge/Privacy-Local%20%7C%20Zero%20Telemetry-success.svg)](PRIVACY_POLICY.md)
 [![Purpose](https://img.shields.io/badge/Purpose-Wi--Fi%20Security%20Testing%20Only-red.svg)](TERMS_AND_CONDITIONS.md)
 
+**[Download WPS/A Tester v1.0.1 for Android](https://github.com/DevBehindYou/WPS-A-WiFi-Tester-V2.0/releases/download/v1.0.1/WPS-A-Tester-v1.0.1.apk)** · 1.67 MiB · Android 7.0 or later
+
+[GitHub release](https://github.com/DevBehindYou/WPS-A-WiFi-Tester-V2.0/releases/tag/v1.0.1) · [Release notes](RELEASE_NOTES.md) · [SHA256SUMS.txt](https://github.com/DevBehindYou/WPS-A-WiFi-Tester-V2.0/releases/download/v1.0.1/SHA256SUMS.txt) · [Device test results](docs/V1.0.1-VERIFICATION.md)
+
 <p align="center">
   <b>WPS/A Tester</b> is a high-performance, open-source Android security diagnostic utility engineered natively with <b>Jetpack Compose</b> and <b>Material 3</b>. It is designed specifically for system administrators, network engineers, and security researchers to audit Wi-Fi Protected Setup (WPS) implementations, verify router push-button configurations, and diagnose low-level wireless networking subsystems on modern rooted Android devices.
 </p>
@@ -20,6 +24,16 @@
 [Key Features](#-full-features--functions) • [Screenshots](#-visual-walkthrough--screenshots) • [Legal Warning](#-strict-warning--legal-disclaimer) • [Roadmap & Support](#upcoming-features-and-support) • [Privacy Policy](PRIVACY_POLICY.md) • [Building](#-building-from-source) • [Attribution](#-license--attribution)
 
 </div>
+
+## Install or update to v1.0.1
+
+Compare the downloaded APK’s SHA-256 with the value below before installing. If you already have the official v1.0.0 installed, open the verified APK and choose **Update** to keep your settings. The debug app installs separately.
+
+```text
+9cf085e8e10838a41118c4a2f3d6dd335fa6f7664aff867eafb42221a63a8457
+```
+
+The signed update kept the selected theme on a Xiaomi 23076RN4BI running Android 14. We checked startup, Settings, the new **Developer** dialog and Logs. See the [verification report](docs/V1.0.1-VERIFICATION.md) for the full test scope and [checksum instructions](docs/RELEASE_SIGNING.md#verify-a-downloaded-apk).
 
 ---
 
@@ -110,7 +124,7 @@ To prevent misuse and adhere to ethical security practices, **WPS/A Tester is st
 
 ## 📸 Visual Walkthrough & Screenshots
 
-These screenshots show v1.0.0. The patch changes readiness, permission prompts, security labels and exports.
+These screenshots show v1.0.0. Version 1.0.1 updates readiness checks, permission prompts, security labels and report previews. It also adds **Developer** below **About** in Settings.
 
 > [!NOTE]
 > **Privacy Sanitization Notice**: In accordance with privacy and security requirements, all sensitive data—including real-world Network Names (SSIDs), hardware MAC addresses (BSSIDs), specific mobile device hardware serials, and carrier calling indicators—have been **blurred and redacted** in the demonstration captures below.

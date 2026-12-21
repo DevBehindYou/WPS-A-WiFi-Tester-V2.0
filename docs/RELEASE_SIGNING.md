@@ -1,6 +1,29 @@
 # WPS/A Tester — Release Signing & Verification Guide
 
-This guide details how production release signing is securely configured, built, and verified for **WPS/A Tester**.
+## Verify a downloaded APK
+
+Download [WPS-A-Tester-v1.0.1.apk](https://github.com/DevBehindYou/WPS-A-WiFi-Tester-V2.0/releases/download/v1.0.1/WPS-A-Tester-v1.0.1.apk) and [SHA256SUMS.txt](https://github.com/DevBehindYou/WPS-A-WiFi-Tester-V2.0/releases/download/v1.0.1/SHA256SUMS.txt) from the [official release](https://github.com/DevBehindYou/WPS-A-WiFi-Tester-V2.0/releases/tag/v1.0.1). Save both files in the same folder and run the following commands there.
+
+**PowerShell**
+
+```powershell
+$expected = ((Get-Content -LiteralPath .\SHA256SUMS.txt -Raw) -split '\s+')[0]
+$actual = (Get-FileHash -LiteralPath .\WPS-A-Tester-v1.0.1.apk -Algorithm SHA256).Hash
+if ($actual -ne $expected) { throw 'APK checksum mismatch. Do not install.' }
+$actual.ToLowerInvariant()
+```
+
+**Linux**
+
+The published checksum file uses Windows line endings. Strip the carriage return before checking the filename.
+
+```sh
+tr -d '\r' < SHA256SUMS.txt | sha256sum --check -
+```
+
+The official v1.0.1 APK has SHA-256 `9cf085e8e10838a41118c4a2f3d6dd335fa6f7664aff867eafb42221a63a8457`. If the checksum differs, stop and download both files again. The [verification report](V1.0.1-VERIFICATION.md) lists the separate signing certificate fingerprint and the results of the v1.0.0 upgrade test.
+
+The remaining sections cover building and signing releases. You can check the downloaded APK’s signature using the command in section 5 with the downloaded filename.
 
 ---
 
