@@ -71,7 +71,7 @@ I’m [Ashutosh Sharma (DevBehindYou)](https://www.devbehindyou.com), the indepe
 
 Contributions are optional. You can also [report a compatibility issue](https://github.com/DevBehindYou/WPS-A-WiFi-Tester-V2.0/issues/new) with your phone model, Android version, app version, and what you expected to see. Please leave out network names, hardware addresses, PINs, passwords, and raw logs.
 
-> **Roadmap status** — v1.1.0 and v1.2.0 are on hold pending funding for development and hardware testing. These proposals have no release dates.
+> **All upcoming releases are on hold.** The features below are proposals for v1.1.0, v1.2.0, v1.2.1, v1.3.0 and v1.3.1. No release dates are scheduled. [Share feedback or request a feature](https://github.com/DevBehindYou/WPS-A-WiFi-Tester-V2.0/issues/new).
 
 ### v1.1.0 — Router details and security modes
 
@@ -96,6 +96,53 @@ Contributions are optional. You can also [report a compatibility issue](https://
 - **Multi-band comparison** — Compare the bands of your own network side by side and spot differences in their advertised settings.
 - **Connection health** — Distinguish a Wi-Fi association, a usable local address and Android’s internet validation.
 - **Guided configuration review** — Get a checklist of settings to confirm in your router’s admin panel and a local report of what changed.
+
+### v1.2.1 — WPA3 security details
+
+*My router advertises WPA3. How is my phone connected, and can it fall back to WPA2?*
+
+| Proposed feature | What you could check |
+| --- | --- |
+| SAE and PSK | See which authentication methods the router advertises and, when Android reports it, whether your phone used WPA3-Personal (SAE) or WPA2-Personal (PSK). |
+| Protected Management Frames (PMF) | Check whether the access point requires, allows or disables PMF and whether the current connection uses it, when available. |
+| WPA2/WPA3 transition mode | Spot access points offering both modes so you can review whether you still need WPA2 compatibility. |
+| Transition Disable | On supported devices, see whether the network has signaled your phone to stop falling back to WPA2. |
+
+These checks would only read network advertisements and connection details. Missing information would appear as **Unknown**. The app would never force a downgrade or change the network’s security mode.
+
+### v1.3.0 — Wi-Fi Easy Connect readiness and rogue access point alerts
+
+#### Wi-Fi Easy Connect (DPP)
+
+*Can I use Easy Connect to set up another device on this network?*
+
+- **Router support** — Check whether the selected access point advertises Wi-Fi Easy Connect, also called Device Provisioning Protocol (DPP).
+- **Phone support** — See whether your phone can act as a DPP configurator to help another device join the network.
+- **Known limitations** — Review links to published advisories for DPP implementations in `hostapd` and `wpa_supplicant` alongside the compatibility result.
+
+#### Possible evil twin alerts
+
+*Several access points share my network’s name. What looks different?*
+
+- **Duplicate names** — Flag a network name (SSID) that appears under multiple access point identifiers (BSSIDs).
+- **Differences to review** — Highlight mismatched security modes, different channels or sudden changes in signal strength.
+- **Passive checks** — Use existing Android scan results without sending additional probes, connecting to a flagged access point or trying to identify its operator.
+
+Mesh systems and multi-band routers can share one network name. An alert would prompt you to review the differences. It would never establish that someone is impersonating your router.
+
+### v1.3.1 — Read-only firmware advisories
+
+*Has anyone published a security advisory for my router’s firmware version?*
+
+| Proposed feature | What you could check |
+| --- | --- |
+| Vendor, model and firmware lookup | Use detected details where available or enter them manually to look for matching public CVE, NVD and CERT records. |
+| Clear results | See **No matching advisory found** when the lookup returns no match. The app would explain that a missing result cannot establish that the router is unaffected. |
+| Original advisories | Follow links to the vendor’s or CERT’s own guidance. The app would neither bundle nor fetch exploit code or default credentials. |
+
+### Outside the roadmap
+
+All releases exclude WPS PIN brute-forcing, Pixie Dust and WCF attacks, default PIN databases, backdoor generation, and credential harvesting, interception or exfiltration. The app will never attempt to join or act on a network without authorization.
 
 ### More ideas for future releases
 
