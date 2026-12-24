@@ -280,6 +280,68 @@ class ScannerViewModelTest {
         assertEquals("Scan complete.", details?.statusMessage)
     }
 
+    @Test fun openDetailsFromOlderCardAbsentInNewerScanMarksDetailsCached() = runTest(testDispatcher) {
+        val older = WifiNetwork(
+            ssid = "OldCardAP",
+            bssid = "02:00:00:00:00:30",
+            capabilities = "[WPA2-PSK-CCMP][ESS]",
+            rssi = -68,
+            frequency = 2412,
+            isWpsAvailable = false,
+            seenAtMs = 1_000L,
+            channelWidth = android.net.wifi.ScanResult.CHANNEL_WIDTH_20MHZ
+        )
+        val other = older.copy(ssid = "NewScanAP", bssid = "02:00:00:00:00:31", rssi = -50, seenAtMs = 8_000L)
+        `when`(wifiScanner.scan())
+            .thenReturn(ScanSnapshot(listOf(older), "Scan includes cached results.", fresh = false))
+            .thenReturn(ScanSnapshot(listOf(other), "Scan complete.", fresh = true))
+
+        viewModel.scanNetworks()
+        runCurrent()
+        viewModel.scanNetworks()
+        runCurrent()
+
+        viewModel.openDetails(older)
+        val details = viewModel.uiState.value.selectedDetails
+        assertNotNull(details)
+        assertEquals(older, details?.network)
+        assertFalse(details?.fresh ?: true)
+        assertEquals("Not seen in the latest scan. Showing cached observation.", details?.statusMessage)
+        assertTrue(viewModel.uiState.value.fresh)
+    }
+
+    @Test fun openDetailsFromOlderCardResolvesLatestObservationByBssid() = runTest(testDispatcher) {
+        val older = WifiNetwork(
+            ssid = "SameBssidAP",
+            bssid = "02:00:00:00:00:32",
+            capabilities = "[RSN-SAE-CCMP][ESS]",
+            rssi = -68,
+            frequency = 5180,
+            isWpsAvailable = false,
+            seenAtMs = 1_000L,
+            channelWidth = android.net.wifi.ScanResult.CHANNEL_WIDTH_40MHZ
+        )
+        val refreshed = older.copy(
+            rssi = -50,
+            seenAtMs = 8_000L,
+            channelWidth = android.net.wifi.ScanResult.CHANNEL_WIDTH_80MHZ
+        )
+        `when`(wifiScanner.scan())
+            .thenReturn(ScanSnapshot(listOf(older), "Scan includes cached results.", fresh = false))
+            .thenReturn(ScanSnapshot(listOf(refreshed), "Scan complete.", fresh = true))
+
+        viewModel.scanNetworks()
+        runCurrent()
+        viewModel.scanNetworks()
+        runCurrent()
+
+        viewModel.openDetails(older)
+        val details = viewModel.uiState.value.selectedDetails
+        assertEquals(refreshed, details?.network)
+        assertTrue(details?.fresh == true)
+        assertEquals("Scan complete.", details?.statusMessage)
+    }
+
     @Test fun onResumeClearsSelectedDetailsWhenBlocked() {
         val network = WifiNetwork(
             ssid = "BlockedRouter",

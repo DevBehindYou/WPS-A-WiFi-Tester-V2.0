@@ -24,6 +24,8 @@ import com.wpsa.tester.wps.WpsPinManager
 import com.wpsa.tester.wps.WpsState
 import javax.inject.Inject
 
+private const val NOT_SEEN_IN_LATEST_SCAN = "Not seen in the latest scan. Showing cached observation."
+
 data class AccessPointDetailsState(
     val network: WifiNetwork,
     val fresh: Boolean,
@@ -161,7 +163,7 @@ class ScannerViewModel @Inject constructor(
                 ?.takeIf { it.isNotEmpty() && !it.equals("Scan complete.", ignoreCase = true) }
             current.copy(
                 fresh = false,
-                statusMessage = priorMessage ?: "Not seen in the latest scan. Showing cached observation."
+                statusMessage = priorMessage ?: NOT_SEEN_IN_LATEST_SCAN
             )
         }
     }
@@ -177,14 +179,22 @@ class ScannerViewModel @Inject constructor(
     }
 
     fun openDetails(network: WifiNetwork) {
-        _uiState.update {
-            it.copy(
-                selectedDetails = AccessPointDetailsState(
-                    network = network,
-                    fresh = it.fresh,
-                    statusMessage = it.statusMessage
+        _uiState.update { state ->
+            val current = state.networks.firstOrNull { it.bssid == network.bssid }
+            val details = if (current != null) {
+                AccessPointDetailsState(
+                    network = current,
+                    fresh = state.fresh,
+                    statusMessage = state.statusMessage
                 )
-            )
+            } else {
+                AccessPointDetailsState(
+                    network = network,
+                    fresh = false,
+                    statusMessage = NOT_SEEN_IN_LATEST_SCAN
+                )
+            }
+            state.copy(selectedDetails = details)
         }
     }
 
