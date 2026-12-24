@@ -173,4 +173,85 @@ class WifiConnectionReaderTest {
             )
         )
     }
+
+    @Test
+    fun interleavedDualWifiEventsKeepPrimaryAndHandleLossCorrectly() {
+        val tracker = CurrentWifiTracker()
+        val primaryState = ConnectionSecurityState.Connected("aa:bb:cc:dd:ee:01", WIFI_SECURITY_SAE)
+        val primaryUpdated = ConnectionSecurityState.Connected("aa:bb:cc:dd:ee:01", WIFI_SECURITY_PSK)
+        val secondaryState = ConnectionSecurityState.Connected("aa:bb:cc:dd:ee:02", WIFI_SECURITY_OPEN)
+        val secondaryUpdated = ConnectionSecurityState.Connected("aa:bb:cc:dd:ee:02", WIFI_SECURITY_PSK)
+
+        // Initial read seeds primary network "net1".
+        val initial = tracker.seed(key = "net1", state = primaryState, checkedAtMs = 1_000L)
+        assertEquals(primaryState, initial.state)
+
+        // Secondary network "net2" arrives and updates; neither event may replace "net1".
+        assertNull(tracker.onNetworkChanged("net2", secondaryState, isPrimary = false, checkedAtMs = 1_100L))
+        assertNull(tracker.onNetworkChanged("net2", secondaryUpdated, isPrimary = false, checkedAtMs = 1_200L))
+        assertEquals("net1", tracker.currentNetworkKey())
+        assertEquals(primaryState, tracker.stateFor("net1"))
+
+        // Primary network "net1" changes security mode; UI updates to the primary's new state.
+        val afterPrimaryUpdate = tracker.onNetworkChanged("net1", primaryUpdated, isPrimary = true, checkedAtMs = 1_300L)
+        assertEquals(ConnectionSnapshot(primaryUpdated, 1_300L), afterPrimaryUpdate)
+
+        // Losing secondary "net2" does not clear or alter primary "net1".
+        assertNull(
+            tracker.onNetworkLost(
+                key = "net2",
+                nextPrimaryKey = "net1",
+                fallbackState = ConnectionSecurityState.Disconnected,
+                checkedAtMs = 1_400L
+            )
+        )
+        assertEquals("net1", tracker.currentNetworkKey())
+        assertEquals(primaryUpdated, tracker.stateFor("net1"))
+
+        // Secondary "net2" reconnects, then primary "net1" is lost while "net2" is promoted to primary.
+        assertNull(tracker.onNetworkChanged("net2", secondaryUpdated, isPrimary = false, checkedAtMs = 1_500L))
+        val afterPromote = tracker.onNetworkLost(
+            key = "net1",
+            nextPrimaryKey = "net2",
+            fallbackState = ConnectionSecurityState.Disconnected,
+            checkedAtMs = 1_600L
+        )
+        assertEquals(ConnectionSnapshot(secondaryUpdated, 1_600L), afterPromote)
+        assertEquals("net2", tracker.currentNetworkKey())
+
+        // Losing the promoted primary with no replacement clears to Disconnected even if WifiManager lags with its old BSSID.
+        val staleObserved = tracker.resolveLostFallback(
+            lostState = tracker.stateFor("net2"),
+            observedState = secondaryUpdated
+        )
+        assertEquals(ConnectionSecurityState.Disconnected, staleObserved)
+        val afterClear = tracker.onNetworkLost(
+            key = "net2",
+            nextPrimaryKey = null,
+            fallbackState = staleObserved,
+            checkedAtMs = 1_700L
+        )
+        assertEquals(ConnectionSnapshot(ConnectionSecurityState.Disconnected, 1_700L), afterClear)
+        assertNull(tracker.currentNetworkKey())
+    }
+
+    @Test
+    fun losingPrimaryWhenNoReplacementExistsClearsEvenIfSecondaryRemainsCached() {
+        val tracker = CurrentWifiTracker()
+        val primary = ConnectionSecurityState.Connected("aa:bb:cc:dd:ee:01", WIFI_SECURITY_SAE)
+        val secondary = ConnectionSecurityState.Connected("aa:bb:cc:dd:ee:02", WIFI_SECURITY_PSK)
+
+        tracker.seed(key = "net1", state = primary, checkedAtMs = 2_000L)
+        assertNull(tracker.onNetworkChanged("net2", secondary, isPrimary = false, checkedAtMs = 2_100L))
+
+        val fallback = tracker.resolveLostFallback(lostState = tracker.stateFor("net1"), observedState = primary)
+        val afterPrimaryLoss = tracker.onNetworkLost(
+            key = "net1",
+            nextPrimaryKey = null,
+            fallbackState = fallback,
+            checkedAtMs = 2_200L
+        )
+        assertEquals(ConnectionSnapshot(ConnectionSecurityState.Disconnected, 2_200L), afterPrimaryLoss)
+        assertNull(tracker.currentNetworkKey())
+    }
 }
