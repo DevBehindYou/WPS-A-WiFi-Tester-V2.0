@@ -185,7 +185,7 @@ fun MainAppContent(
                 NavHost(
                     navController = navController,
                     startDestination = Screen.Networks.route,
-                    modifier = Modifier.padding(innerPadding)
+                    modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding)
                 ) {
                     composable(Screen.Networks.route) {
                         HomeScreen()
