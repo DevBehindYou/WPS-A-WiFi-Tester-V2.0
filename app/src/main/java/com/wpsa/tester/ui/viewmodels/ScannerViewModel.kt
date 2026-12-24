@@ -34,6 +34,7 @@ data class ScannerUiState(
     val wpsState: WpsState = WpsState.IDLE,
     val targetNetwork: WifiNetwork? = null,
     val selectedNetworkForSheet: WifiNetwork? = null,
+    val selectedNetworkForDetails: WifiNetwork? = null,
     val showPinDialog: Boolean = false,
     val showWpsProgressDialog: Boolean = false,
     val methods: WpsCapabilities? = null,
@@ -95,6 +96,7 @@ class ScannerViewModel @Inject constructor(
                 rootStatus = RootState.UNKNOWN,
                 activeInterface = null,
                 selectedNetworkForSheet = null,
+                selectedNetworkForDetails = null,
                 showPinDialog = false
             )
         }
@@ -135,6 +137,14 @@ class ScannerViewModel @Inject constructor(
 
     fun dismissMethodSheet() {
         _uiState.update { it.copy(selectedNetworkForSheet = null) }
+    }
+
+    fun openDetails(network: WifiNetwork) {
+        _uiState.update { it.copy(selectedNetworkForDetails = network) }
+    }
+
+    fun dismissDetails() {
+        _uiState.update { it.copy(selectedNetworkForDetails = null) }
     }
 
     fun openPinDialog(network: WifiNetwork) {

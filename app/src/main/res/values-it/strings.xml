@@ -62,6 +62,14 @@
     <string name="signal_dbm_format">%d dBm</string>
     <string name="signal_strength_format">%1$d dBm (%2$s)</string>
     <string name="channel_frequency_format">%1$d (%2$d MHz)</string>
+    <string name="unknown_channel_frequency_format">%1$s (%2$d MHz)</string>
+    <string name="action_details">Dettagli</string>
+    <string name="label_channel_width">Larghezza canale</string>
+    <string name="label_last_observation">Ultima osservazione</string>
+    <string name="cached_result_heading">Risultato in cache</string>
+    <string name="fresh_scan_result">Risultato di scansione recente</string>
+    <string name="cached_or_unverified_result">Risultato memorizzato o non verificato. Non proviene da una scansione recente.</string>
+    <string name="ap_details_read_only_note">Dati di scansione Android di sola lettura. Per vedere questi dettagli non servono root né una nuova scansione.</string>
 
     <!-- Connection Progress Screen -->
     <string name="wps_connection">Connessione WPS</string>

@@ -155,4 +155,53 @@ class ScannerViewModelTest {
         assertEquals(WpsState.TIMED_OUT, viewModel.uiState.value.wpsState)
         org.mockito.Mockito.verify(supplicantAdapter).cancel("mock")
     }
+
+    @Test fun openDetailsReusesCachedScanWithoutRootOrNewScan() = runTest(testDispatcher) {
+        val cached = WifiNetwork(
+            ssid = "CachedRouter",
+            bssid = "02:00:00:00:00:10",
+            capabilities = "[RSN-SAE-CCMP][ESS]",
+            rssi = -62,
+            frequency = 5955,
+            isWpsAvailable = false,
+            seenAtMs = 1_000L,
+            channelWidth = android.net.wifi.ScanResult.CHANNEL_WIDTH_160MHZ
+        )
+        val staleMessage = "Scan declined or throttled. Showing cached results."
+        `when`(wifiScanner.scan()).thenReturn(ScanSnapshot(listOf(cached), staleMessage, fresh = false))
+
+        viewModel.scanNetworks()
+        runCurrent()
+        org.mockito.Mockito.clearInvocations(rootManager, wifiScanner, supplicantAdapter)
+
+        viewModel.openDetails(cached)
+        val opened = viewModel.uiState.value
+        assertEquals(cached, opened.selectedNetworkForDetails)
+        assertFalse(opened.fresh)
+        assertEquals(staleMessage, opened.statusMessage)
+        org.mockito.Mockito.verifyNoInteractions(rootManager, wifiScanner, supplicantAdapter)
+
+        viewModel.dismissDetails()
+        assertNull(viewModel.uiState.value.selectedNetworkForDetails)
+    }
+
+    @Test fun onResumeClearsSelectedDetailsWhenBlocked() {
+        val network = WifiNetwork(
+            ssid = "BlockedRouter",
+            bssid = "02:00:00:00:00:11",
+            capabilities = "[ESS]",
+            rssi = -70,
+            frequency = 2437,
+            isWpsAvailable = false
+        )
+        `when`(wifiScanner.blocker()).thenReturn("Allow precise location in App settings to scan for Wi-Fi.")
+        `when`(wifiScanner.permitted()).thenReturn(false)
+
+        viewModel.openDetails(network)
+        assertEquals(network, viewModel.uiState.value.selectedNetworkForDetails)
+
+        viewModel.onResume()
+        assertNull(viewModel.uiState.value.selectedNetworkForDetails)
+        assertTrue(viewModel.uiState.value.networks.isEmpty())
+    }
 }

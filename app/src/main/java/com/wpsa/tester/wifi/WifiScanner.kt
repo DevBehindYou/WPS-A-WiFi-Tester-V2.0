@@ -3,6 +3,7 @@ package com.wpsa.tester.wifi
 import android.annotation.SuppressLint
 import android.content.Context
 import android.location.LocationManager
+import android.net.wifi.ScanResult
 import android.net.wifi.WifiManager
 import androidx.core.location.LocationManagerCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -17,6 +18,8 @@ import kotlinx.coroutines.*
 import javax.inject.Inject
 import javax.inject.Singleton
 
+private const val CHANNEL_WIDTH_320MHZ = 5
+
 data class WifiNetwork(
     val ssid: String,
     val bssid: String,
@@ -25,7 +28,9 @@ data class WifiNetwork(
     val frequency: Int,
     val isWpsAvailable: Boolean,
     val security: String = securityLabel(capabilities),
-    val seenAtMs: Long = 0
+    val seenAtMs: Long = 0,
+    val channelWidth: Int? = null,
+    val channel: Int? = wifiChannelNumber(frequency)
 ) {
     val band: String get() = when {
         frequency in 2400..2500 -> "2.4 GHz"
@@ -40,6 +45,63 @@ data class WifiNetwork(
         rssi >= -80 -> "Fair"
         else -> "Weak"
     }
+}
+
+data class ObservationStatus(
+    val isFresh: Boolean,
+    val message: String?
+)
+
+internal fun wifiChannelNumber(frequencyMhz: Int): Int? = when {
+    frequencyMhz == 2484 -> 14
+    frequencyMhz in 2412..2472 && (frequencyMhz - 2407) % 5 == 0 -> (frequencyMhz - 2407) / 5
+    frequencyMhz in 5180..5320 && (frequencyMhz - 5180) % 20 == 0 -> (frequencyMhz - 5000) / 5
+    frequencyMhz in 5500..5720 && (frequencyMhz - 5500) % 20 == 0 -> (frequencyMhz - 5000) / 5
+    frequencyMhz in 5745..5885 && (frequencyMhz - 5745) % 20 == 0 -> (frequencyMhz - 5000) / 5
+    frequencyMhz == 5935 -> 2
+    frequencyMhz in 5955..7115 && (frequencyMhz - 5955) % 20 == 0 -> (frequencyMhz - 5950) / 5
+    else -> null
+}
+
+internal fun channelWidthLabel(width: Int?): String? = when (width) {
+    ScanResult.CHANNEL_WIDTH_20MHZ -> "20 MHz"
+    ScanResult.CHANNEL_WIDTH_40MHZ -> "40 MHz"
+    ScanResult.CHANNEL_WIDTH_80MHZ -> "80 MHz"
+    ScanResult.CHANNEL_WIDTH_160MHZ -> "160 MHz"
+    ScanResult.CHANNEL_WIDTH_80MHZ_PLUS_MHZ -> "80+80 MHz"
+    CHANNEL_WIDTH_320MHZ -> "320 MHz"
+    else -> null
+}
+
+internal fun isValidRssi(rssi: Int): Boolean = rssi in -126..-1
+
+internal fun formatObservationTime(
+    seenAtMs: Long,
+    nowElapsedMs: Long = SystemClock.elapsedRealtime(),
+    nowWallMs: Long = System.currentTimeMillis(),
+    formatter: (java.util.Date) -> String = { java.text.DateFormat.getTimeInstance().format(it) }
+): String? {
+    if (seenAtMs <= 0L || seenAtMs > nowElapsedMs) return null
+    val wallTimeMs = nowWallMs - (nowElapsedMs - seenAtMs)
+    if (wallTimeMs <= 0L) return null
+    return formatter(java.util.Date(wallTimeMs))
+}
+
+internal fun resolveObservationStatus(
+    fresh: Boolean,
+    statusMessage: String?,
+    seenAtMs: Long,
+    nowElapsedMs: Long = SystemClock.elapsedRealtime()
+): ObservationStatus {
+    val trimmed = statusMessage?.trim()?.takeIf { it.isNotEmpty() }
+    val validTimestamp = seenAtMs > 0L && seenAtMs <= nowElapsedMs
+    val effectivelyFresh = fresh && validTimestamp
+    val message = when {
+        effectivelyFresh -> trimmed
+        trimmed != null && !trimmed.equals("Scan complete.", ignoreCase = true) -> trimmed
+        else -> null
+    }
+    return ObservationStatus(isFresh = effectivelyFresh, message = message)
 }
 
 internal fun securityLabel(flags: String, types: Set<Int> = emptySet()): String {
@@ -131,10 +193,28 @@ class WifiScanner @Inject constructor(@ApplicationContext private val context: C
                     val bssid = result.BSSID?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
                     val flags = result.capabilities.orEmpty()
                     val types = if (Build.VERSION.SDK_INT >= 33) result.securityTypes.toSet() else emptySet()
+                    val width = when (result.channelWidth) {
+                        ScanResult.CHANNEL_WIDTH_20MHZ,
+                        ScanResult.CHANNEL_WIDTH_40MHZ,
+                        ScanResult.CHANNEL_WIDTH_80MHZ,
+                        ScanResult.CHANNEL_WIDTH_160MHZ,
+                        ScanResult.CHANNEL_WIDTH_80MHZ_PLUS_MHZ -> result.channelWidth
+                        else -> if (Build.VERSION.SDK_INT >= 33 && result.channelWidth == ScanResult.CHANNEL_WIDTH_320MHZ) {
+                            result.channelWidth
+                        } else {
+                            null
+                        }
+                    }
+                    val mappedChannel = wifiChannelNumber(result.frequency) ?: if (Build.VERSION.SDK_INT >= 31) {
+                        ScanResult.convertFrequencyMhzToChannelIfSupported(result.frequency).takeIf { it > 0 }
+                    } else {
+                        null
+                    }
                     WifiNetwork(
                         result.SSID?.ifBlank { null } ?: "<Hidden SSID>", bssid, flags,
                         result.level, result.frequency, "[WPS]" in flags.uppercase(),
-                        securityLabel(flags, types), result.timestamp / 1000L
+                        securityLabel(flags, types), result.timestamp / 1000L,
+                        channelWidth = width, channel = mappedChannel
                     )
                 }.sortedByDescending { it.seenAtMs }.distinctBy { it.bssid }.sortedByDescending { it.rssi }
             }
