@@ -69,7 +69,15 @@
     <string name="cached_result_heading">Cached result</string>
     <string name="fresh_scan_result">Fresh scan result</string>
     <string name="cached_or_unverified_result">Cached or unverified result. Not from a fresh scan.</string>
-    <string name="ap_details_read_only_note">Read-only Android scan data. Viewing these details needs neither root nor a new scan.</string>
+    <string name="ap_details_read_only_note">Read-only Android scan and connection data. Viewing these details needs neither root nor a new scan.</string>
+    <string name="label_advertised_security">Advertised security</string>
+    <string name="label_connected_security">Connected security</string>
+    <string name="connected_security_unsupported_api">Unavailable (requires Android 12+)</string>
+    <string name="connected_security_disconnected">Not connected</string>
+    <string name="connected_security_different_ap">Connected to another access point</string>
+    <string name="connected_security_unavailable">Unavailable (redacted or missing)</string>
+    <string name="connected_security_checked_format">Checked %1$s</string>
+    <string name="connected_security_not_checked">Not checked</string>
 
     <!-- Connection Progress Screen -->
     <string name="wps_connection">WPS Connection</string>

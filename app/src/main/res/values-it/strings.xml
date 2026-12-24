@@ -69,7 +69,15 @@
     <string name="cached_result_heading">Risultato in cache</string>
     <string name="fresh_scan_result">Risultato di scansione recente</string>
     <string name="cached_or_unverified_result">Risultato memorizzato o non verificato. Non proviene da una scansione recente.</string>
-    <string name="ap_details_read_only_note">Dati di scansione Android di sola lettura. Per vedere questi dettagli non servono root né una nuova scansione.</string>
+    <string name="ap_details_read_only_note">Dati di scansione e connessione Android di sola lettura. Per vedere questi dettagli non servono root né una nuova scansione.</string>
+    <string name="label_advertised_security">Sicurezza annunciata</string>
+    <string name="label_connected_security">Sicurezza connessa</string>
+    <string name="connected_security_unsupported_api">Non disponibile (richiede Android 12+)</string>
+    <string name="connected_security_disconnected">Non connesso</string>
+    <string name="connected_security_different_ap">Connesso a un altro punto di accesso</string>
+    <string name="connected_security_unavailable">Non disponibile (oscurato o assente)</string>
+    <string name="connected_security_checked_format">Controllato %1$s</string>
+    <string name="connected_security_not_checked">Non controllato</string>
 
     <!-- Connection Progress Screen -->
     <string name="wps_connection">Connessione WPS</string>

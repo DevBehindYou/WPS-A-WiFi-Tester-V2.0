@@ -242,6 +242,7 @@ fun HomeScreen(
             network = details.network,
             fresh = details.fresh,
             statusMessage = details.statusMessage,
+            connection = details.connection,
             onDismiss = { viewModel.dismissDetails() }
         )
     }
