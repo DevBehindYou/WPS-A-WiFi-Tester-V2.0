@@ -236,12 +236,12 @@ fun HomeScreen(
         )
     }
 
-    // Read-only Access Point Details Dialog (uses existing Android scan results)
-    uiState.selectedNetworkForDetails?.let { network ->
+    // Read-only Access Point Details Dialog (observation and freshness stay tied to the same scan snapshot)
+    uiState.selectedDetails?.let { details ->
         AccessPointDetailsDialog(
-            network = network,
-            fresh = uiState.fresh,
-            statusMessage = uiState.statusMessage,
+            network = details.network,
+            fresh = details.fresh,
+            statusMessage = details.statusMessage,
             onDismiss = { viewModel.dismissDetails() }
         )
     }

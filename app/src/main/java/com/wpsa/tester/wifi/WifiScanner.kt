@@ -63,6 +63,43 @@ internal fun wifiChannelNumber(frequencyMhz: Int): Int? = when {
     else -> null
 }
 
+internal fun mapChannelWidth(rawChannelWidth: Int, sdkInt: Int = Build.VERSION.SDK_INT): Int? = when (rawChannelWidth) {
+    ScanResult.CHANNEL_WIDTH_20MHZ,
+    ScanResult.CHANNEL_WIDTH_40MHZ,
+    ScanResult.CHANNEL_WIDTH_80MHZ,
+    ScanResult.CHANNEL_WIDTH_160MHZ,
+    ScanResult.CHANNEL_WIDTH_80MHZ_PLUS_MHZ -> rawChannelWidth
+    CHANNEL_WIDTH_320MHZ -> if (sdkInt >= 33) rawChannelWidth else null
+    else -> null
+}
+
+internal fun mapScanResult(
+    ssid: String?,
+    bssid: String?,
+    capabilities: String?,
+    rssi: Int,
+    frequencyMhz: Int,
+    timestampUs: Long,
+    rawChannelWidth: Int,
+    securityTypes: Set<Int> = emptySet(),
+    sdkInt: Int = Build.VERSION.SDK_INT
+): WifiNetwork? {
+    val validBssid = bssid?.takeIf { it.isNotBlank() } ?: return null
+    val flags = capabilities.orEmpty()
+    return WifiNetwork(
+        ssid = ssid?.ifBlank { null } ?: "<Hidden SSID>",
+        bssid = validBssid,
+        capabilities = flags,
+        rssi = rssi,
+        frequency = frequencyMhz,
+        isWpsAvailable = "[WPS]" in flags.uppercase(),
+        security = securityLabel(flags, securityTypes),
+        seenAtMs = timestampUs / 1000L,
+        channelWidth = mapChannelWidth(rawChannelWidth, sdkInt),
+        channel = wifiChannelNumber(frequencyMhz)
+    )
+}
+
 internal fun channelWidthLabel(width: Int?): String? = when (width) {
     ScanResult.CHANNEL_WIDTH_20MHZ -> "20 MHz"
     ScanResult.CHANNEL_WIDTH_40MHZ -> "40 MHz"
@@ -190,31 +227,16 @@ class WifiScanner @Inject constructor(@ApplicationContext private val context: C
             blocker()?.let { return ScanSnapshot(emptyList(), it, needsPermission = !permitted()) }
             val rows = withContext(Dispatchers.IO) {
                 wifi.scanResults.mapNotNull { result ->
-                    val bssid = result.BSSID?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                    val flags = result.capabilities.orEmpty()
                     val types = if (Build.VERSION.SDK_INT >= 33) result.securityTypes.toSet() else emptySet()
-                    val width = when (result.channelWidth) {
-                        ScanResult.CHANNEL_WIDTH_20MHZ,
-                        ScanResult.CHANNEL_WIDTH_40MHZ,
-                        ScanResult.CHANNEL_WIDTH_80MHZ,
-                        ScanResult.CHANNEL_WIDTH_160MHZ,
-                        ScanResult.CHANNEL_WIDTH_80MHZ_PLUS_MHZ -> result.channelWidth
-                        else -> if (Build.VERSION.SDK_INT >= 33 && result.channelWidth == ScanResult.CHANNEL_WIDTH_320MHZ) {
-                            result.channelWidth
-                        } else {
-                            null
-                        }
-                    }
-                    val mappedChannel = wifiChannelNumber(result.frequency) ?: if (Build.VERSION.SDK_INT >= 31) {
-                        ScanResult.convertFrequencyMhzToChannelIfSupported(result.frequency).takeIf { it > 0 }
-                    } else {
-                        null
-                    }
-                    WifiNetwork(
-                        result.SSID?.ifBlank { null } ?: "<Hidden SSID>", bssid, flags,
-                        result.level, result.frequency, "[WPS]" in flags.uppercase(),
-                        securityLabel(flags, types), result.timestamp / 1000L,
-                        channelWidth = width, channel = mappedChannel
+                    mapScanResult(
+                        ssid = result.SSID,
+                        bssid = result.BSSID,
+                        capabilities = result.capabilities,
+                        rssi = result.level,
+                        frequencyMhz = result.frequency,
+                        timestampUs = result.timestamp,
+                        rawChannelWidth = result.channelWidth,
+                        securityTypes = types
                     )
                 }.sortedByDescending { it.seenAtMs }.distinctBy { it.bssid }.sortedByDescending { it.rssi }
             }

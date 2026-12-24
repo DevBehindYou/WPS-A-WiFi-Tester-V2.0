@@ -176,4 +176,69 @@ class AccessPointDetailsTest {
         assertFalse(isValidRssi(missing.rssi))
         assertEquals(0L, missing.seenAtMs)
     }
+
+    @Test
+    fun mapScanResultReturnsNullChannelForUnmappedFrequenciesAcrossApiLevels() {
+        val unmapped = listOf(0, -1, 2413, 2477, 5165, 5340, 5940, 7120)
+        for (sdk in listOf(24, 30, 31, 33, 34, 36)) {
+            for (freq in unmapped) {
+                val mapped = mapScanResult(
+                    ssid = "SyntheticAP",
+                    bssid = "02:00:00:00:00:99",
+                    capabilities = "[WPA2-PSK-CCMP][ESS]",
+                    rssi = -60,
+                    frequencyMhz = freq,
+                    timestampUs = 50_000_000L,
+                    rawChannelWidth = ScanResult.CHANNEL_WIDTH_20MHZ,
+                    sdkInt = sdk
+                )
+                assertNull("Expected null channel for $freq MHz on API $sdk", mapped?.channel)
+            }
+        }
+    }
+
+    @Test
+    fun mapScanResultMapsStandardFieldsAndGuards320MhzToApi33() {
+        val api32 = mapScanResult(
+            ssid = "",
+            bssid = "02:00:00:00:00:42",
+            capabilities = "[RSN-SAE-CCMP][WPS][ESS]",
+            rssi = -54,
+            frequencyMhz = 5955,
+            timestampUs = 123_456_000L,
+            rawChannelWidth = 5,
+            sdkInt = 32
+        )
+        assertEquals("<Hidden SSID>", api32?.ssid)
+        assertEquals(1, api32?.channel)
+        assertEquals("6 GHz", api32?.band)
+        assertNull(api32?.channelWidth)
+        assertEquals(123_456L, api32?.seenAtMs)
+        assertTrue(api32?.isWpsAvailable == true)
+
+        val api33 = mapScanResult(
+            ssid = "WiFi7Lab",
+            bssid = "02:00:00:00:00:43",
+            capabilities = "[RSN-SAE-CCMP][ESS]",
+            rssi = -54,
+            frequencyMhz = 5955,
+            timestampUs = 123_456_000L,
+            rawChannelWidth = 5,
+            sdkInt = 33
+        )
+        assertEquals(1, api33?.channel)
+        assertEquals("320 MHz", channelWidthLabel(api33?.channelWidth))
+
+        assertNull(
+            mapScanResult(
+                ssid = "NoBssid",
+                bssid = " ",
+                capabilities = "[ESS]",
+                rssi = -60,
+                frequencyMhz = 2412,
+                timestampUs = 1_000L,
+                rawChannelWidth = ScanResult.CHANNEL_WIDTH_20MHZ
+            )
+        )
+    }
 }
