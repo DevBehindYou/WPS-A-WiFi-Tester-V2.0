@@ -24,6 +24,14 @@ import com.wpsa.tester.wps.WpsPinManager
 import com.wpsa.tester.wps.WpsState
 import javax.inject.Inject
 
+private const val NOT_SEEN_IN_LATEST_SCAN = "Not seen in the latest scan. Showing cached observation."
+
+data class AccessPointDetailsState(
+    val network: WifiNetwork,
+    val fresh: Boolean,
+    val statusMessage: String?
+)
+
 data class ScannerUiState(
     val isScanning: Boolean = false,
     val networks: List<WifiNetwork> = emptyList(),
@@ -34,6 +42,7 @@ data class ScannerUiState(
     val wpsState: WpsState = WpsState.IDLE,
     val targetNetwork: WifiNetwork? = null,
     val selectedNetworkForSheet: WifiNetwork? = null,
+    val selectedDetails: AccessPointDetailsState? = null,
     val showPinDialog: Boolean = false,
     val showWpsProgressDialog: Boolean = false,
     val methods: WpsCapabilities? = null,
@@ -95,6 +104,7 @@ class ScannerViewModel @Inject constructor(
                 rootStatus = RootState.UNKNOWN,
                 activeInterface = null,
                 selectedNetworkForSheet = null,
+                selectedDetails = null,
                 showPinDialog = false
             )
         }
@@ -120,10 +130,41 @@ class ScannerViewModel @Inject constructor(
             }
             val scan = wifiScanner.scan()
             _uiState.update {
-                it.copy(networks = scan.networks, statusMessage = scan.message,
-                    isScanning = false, fresh = scan.fresh, needsPermission = scan.needsPermission)
+                it.copy(
+                    networks = scan.networks,
+                    statusMessage = scan.message,
+                    isScanning = false,
+                    fresh = scan.fresh,
+                    needsPermission = scan.needsPermission,
+                    selectedDetails = updateSelectedDetails(it.selectedDetails, scan.networks, scan.fresh, scan.message)
+                )
             }
             logger.log("Scanner", "scan", scan.message)
+        }
+    }
+
+    private fun updateSelectedDetails(
+        current: AccessPointDetailsState?,
+        networks: List<WifiNetwork>,
+        fresh: Boolean,
+        message: String
+    ): AccessPointDetailsState? {
+        current ?: return null
+        val updated = networks.firstOrNull { it.bssid == current.network.bssid }
+        return if (updated != null) {
+            AccessPointDetailsState(
+                network = updated,
+                fresh = fresh,
+                statusMessage = message
+            )
+        } else {
+            val priorMessage = current.statusMessage
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() && !it.equals("Scan complete.", ignoreCase = true) }
+            current.copy(
+                fresh = false,
+                statusMessage = priorMessage ?: NOT_SEEN_IN_LATEST_SCAN
+            )
         }
     }
 
@@ -135,6 +176,30 @@ class ScannerViewModel @Inject constructor(
 
     fun dismissMethodSheet() {
         _uiState.update { it.copy(selectedNetworkForSheet = null) }
+    }
+
+    fun openDetails(network: WifiNetwork) {
+        _uiState.update { state ->
+            val current = state.networks.firstOrNull { it.bssid == network.bssid }
+            val details = if (current != null) {
+                AccessPointDetailsState(
+                    network = current,
+                    fresh = state.fresh,
+                    statusMessage = state.statusMessage
+                )
+            } else {
+                AccessPointDetailsState(
+                    network = network,
+                    fresh = false,
+                    statusMessage = NOT_SEEN_IN_LATEST_SCAN
+                )
+            }
+            state.copy(selectedDetails = details)
+        }
+    }
+
+    fun dismissDetails() {
+        _uiState.update { it.copy(selectedDetails = null) }
     }
 
     fun openPinDialog(network: WifiNetwork) {

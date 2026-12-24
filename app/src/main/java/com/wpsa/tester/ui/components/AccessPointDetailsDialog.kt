@@ -1,0 +1,182 @@
+package com.wpsa.tester.ui.components
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.wpsa.tester.R
+import com.wpsa.tester.ui.theme.MonospaceSmall
+import com.wpsa.tester.wifi.WifiNetwork
+import com.wpsa.tester.wifi.channelWidthLabel
+import com.wpsa.tester.wifi.formatObservationTime
+import com.wpsa.tester.wifi.isValidRssi
+import com.wpsa.tester.wifi.resolveObservationStatus
+
+@Composable
+fun AccessPointDetailsDialog(
+    network: WifiNetwork,
+    fresh: Boolean,
+    statusMessage: String?,
+    onDismiss: () -> Unit
+) {
+    val unknown = stringResource(R.string.unknown)
+    val bandText = remember(network.frequency, unknown) {
+        network.band.takeUnless { it == "Unknown Band" } ?: unknown
+    }
+    val channelText = when {
+        network.channel != null && network.frequency > 0 ->
+            stringResource(R.string.channel_frequency_format, network.channel, network.frequency)
+        network.channel != null -> network.channel.toString()
+        network.frequency > 0 ->
+            stringResource(R.string.unknown_channel_frequency_format, unknown, network.frequency)
+        else -> unknown
+    }
+    val widthText = channelWidthLabel(network.channelWidth) ?: unknown
+    val signalText = if (isValidRssi(network.rssi)) {
+        stringResource(R.string.signal_strength_format, network.rssi, network.signalStrength)
+    } else {
+        unknown
+    }
+    val observedText = remember(network.seenAtMs, unknown) {
+        formatObservationTime(network.seenAtMs) ?: unknown
+    }
+    val observationStatus = remember(fresh, statusMessage, network.seenAtMs) {
+        resolveObservationStatus(fresh = fresh, statusMessage = statusMessage, seenAtMs = network.seenAtMs)
+    }
+    val statusText = observationStatus.message ?: if (observationStatus.isFresh) {
+        stringResource(R.string.fresh_scan_result)
+    } else {
+        stringResource(R.string.cached_or_unverified_result)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                Icons.Default.Info,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        },
+        title = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = network.ssid.ifBlank { "<Hidden SSID>" },
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = network.bssid,
+                    style = MonospaceSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (!observationStatus.isFresh) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Icon(
+                                Icons.Default.Schedule,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = stringResource(R.string.cached_result_heading),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                                Text(
+                                    text = statusText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                DetailRow(label = stringResource(R.string.label_band), value = bandText)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                DetailRow(label = stringResource(R.string.label_channel), value = channelText)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                DetailRow(label = stringResource(R.string.label_channel_width), value = widthText)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                DetailRow(label = stringResource(R.string.label_signal), value = signalText)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                DetailRow(label = stringResource(R.string.label_last_observation), value = observedText)
+
+                Text(
+                    text = stringResource(R.string.ap_details_read_only_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.close))
+            }
+        }
+    )
+}
+
+@Composable
+private fun DetailRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}

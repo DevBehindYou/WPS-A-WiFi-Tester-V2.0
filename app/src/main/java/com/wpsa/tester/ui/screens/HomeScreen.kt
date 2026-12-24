@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.wpsa.tester.root.RootState
+import com.wpsa.tester.ui.components.AccessPointDetailsDialog
 import com.wpsa.tester.ui.components.WpsDialog
 import com.wpsa.tester.ui.components.WpsMethodSheet
 import com.wpsa.tester.ui.components.WpsPinDialog
@@ -38,6 +39,8 @@ import com.wpsa.tester.ui.theme.StatusSuccess
 import com.wpsa.tester.ui.theme.StatusWarning
 import com.wpsa.tester.ui.viewmodels.ScannerViewModel
 import com.wpsa.tester.wifi.WifiNetwork
+import com.wpsa.tester.wifi.formatObservationTime
+import com.wpsa.tester.wifi.isValidRssi
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -209,7 +212,11 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(Dimensions.listSpacing)
             ) {
                 items(uiState.networks, key = { it.bssid }) { network ->
-                    NetworkCard(network) { viewModel.openMethodSheet(network) }
+                    NetworkCard(
+                        network = network,
+                        onCardClick = { viewModel.openMethodSheet(network) },
+                        onDetailsClick = { viewModel.openDetails(network) }
+                    )
                 }
             }
         }
@@ -226,6 +233,16 @@ fun HomeScreen(
             onDismiss = { viewModel.dismissMethodSheet() },
             onSelectPbc = { viewModel.selectNetworkForPbc(it) },
             onSelectPin = { viewModel.openPinDialog(it) }
+        )
+    }
+
+    // Read-only Access Point Details Dialog (observation and freshness stay tied to the same scan snapshot)
+    uiState.selectedDetails?.let { details ->
+        AccessPointDetailsDialog(
+            network = details.network,
+            fresh = details.fresh,
+            statusMessage = details.statusMessage,
+            onDismiss = { viewModel.dismissDetails() }
         )
     }
 
@@ -348,7 +365,8 @@ fun StatusIndicatorItem(label: String, value: String, color: Color) {
 @Composable
 fun NetworkCard(
     network: WifiNetwork,
-    onCardClick: () -> Unit
+    onCardClick: () -> Unit,
+    onDetailsClick: () -> Unit
 ) {
     Card(
         shape = RoundedCornerShape(Dimensions.cardCornerRadius),
@@ -398,7 +416,7 @@ fun NetworkCard(
                 }
 
                 Text(
-                    text = "${network.rssi} dBm",
+                    text = if (isValidRssi(network.rssi)) "${network.rssi} dBm" else stringResource(R.string.unknown),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -406,17 +424,29 @@ fun NetworkCard(
 
             Spacer(Modifier.height(10.dp))
 
+            val unknown = stringResource(R.string.unknown)
             Text("${network.band}  ·  ${network.security}", style = MaterialTheme.typography.bodyMedium)
-            val observed = remember(network.seenAtMs) {
-                val time = System.currentTimeMillis() - (android.os.SystemClock.elapsedRealtime() - network.seenAtMs)
-                if (network.seenAtMs > 0) java.text.DateFormat.getTimeInstance().format(java.util.Date(time))
-                else "Unknown"
+            val observed = remember(network.seenAtMs, unknown) {
+                formatObservationTime(network.seenAtMs) ?: unknown
             }
-            Text(
-                "${if (network.isWpsAvailable) "WPS advertised" else "WPS not observed"}  ·  Seen $observed",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "${if (network.isWpsAvailable) "WPS advertised" else "WPS not observed"}  ·  Seen $observed",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                )
+                TextButton(
+                    onClick = onDetailsClick,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(stringResource(R.string.action_details))
+                }
+            }
         }
     }
 }

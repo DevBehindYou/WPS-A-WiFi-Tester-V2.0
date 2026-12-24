@@ -71,7 +71,7 @@ I’m [Ashutosh Sharma (DevBehindYou)](https://www.devbehindyou.com), the indepe
 
 Contributions are optional. You can also [report a compatibility issue](https://github.com/DevBehindYou/WPS-A-WiFi-Tester-V2.0/issues/new) with your phone model, Android version, app version, and what you expected to see. Please leave out network names, hardware addresses, PINs, passwords, and raw logs.
 
-> **All upcoming releases are on hold.** The features below are proposals for v1.1.0, v1.2.0, v1.2.1, v1.3.0 and v1.3.1. No release dates are scheduled. [Share feedback or request a feature](https://github.com/DevBehindYou/WPS-A-WiFi-Tester-V2.0/issues/new).
+> **v1.1.0 is in development.** Work starts with read-only access point details from Android scan results. v1.2.0 through v1.3.1 are planned as follow-up releases. No release dates are scheduled. [Share feedback or request a feature](https://github.com/DevBehindYou/WPS-A-WiFi-Tester-V2.0/issues/new).
 
 ### v1.1.0 — Router details and security modes
 
