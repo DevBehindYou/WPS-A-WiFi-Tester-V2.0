@@ -18,7 +18,7 @@
 [GitHub release](https://github.com/DevBehindYou/WPS-A-WiFi-Tester-V2.0/releases/tag/v1.0.1) · [Release notes](RELEASE_NOTES.md) · [SHA256SUMS.txt](https://github.com/DevBehindYou/WPS-A-WiFi-Tester-V2.0/releases/download/v1.0.1/SHA256SUMS.txt) · [Device test results](docs/V1.0.1-VERIFICATION.md)
 
 <p align="center">
-  <b>WPS/A Tester</b> is a high-performance, open-source Android security diagnostic utility engineered natively with <b>Jetpack Compose</b> and <b>Material 3</b>. It is designed specifically for system administrators, network engineers, and security researchers to audit Wi-Fi Protected Setup (WPS) implementations, verify router push-button configurations, and diagnose low-level wireless networking subsystems on modern rooted Android devices.
+  <b>WPS/A Tester</b> is a high-performance, open-source Android security diagnostic utility engineered natively with <b>Jetpack Compose</b> and <b>Material 3</b>. It is designed specifically for system administrators, network engineers, and security researchers to audit Wi-Fi Protected Setup (WPS) implementations, verify router push-button configurations, and diagnose wireless networking subsystems. Nearby Wi-Fi scanning works without root using Android permissions, while some advanced diagnostics and authorized WPS operations depend on device support and root access.
 </p>
 
 [Key Features](#-full-features--functions) • [Screenshots](#-visual-walkthrough--screenshots) • [Legal Warning](#-strict-warning--legal-disclaimer) • [Roadmap & Support](#upcoming-features-and-support) • [Privacy Policy](PRIVACY_POLICY.md) • [Building](#-building-from-source) • [Attribution](#-license--attribution)
