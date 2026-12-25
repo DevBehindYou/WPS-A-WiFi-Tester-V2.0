@@ -2,11 +2,8 @@ package com.wpsa.tester.ui.viewmodels
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.advanceTimeBy
@@ -29,11 +26,13 @@ import com.wpsa.tester.data.SettingsRepository
 import com.wpsa.tester.root.RootManager
 import com.wpsa.tester.root.RootState
 import com.wpsa.tester.root.SuCommandExecutor
+import com.wpsa.tester.wifi.ConnectedSecurityComparison
 import com.wpsa.tester.wifi.ConnectionSecurityState
 import com.wpsa.tester.wifi.ConnectionSnapshot
 import com.wpsa.tester.wifi.WIFI_SECURITY_PSK
 import com.wpsa.tester.wifi.WIFI_SECURITY_SAE
 import com.wpsa.tester.wifi.WifiConnectionReader
+import com.wpsa.tester.wifi.compareConnectionSecurity
 import com.wpsa.tester.wifi.WifiInterface
 import com.wpsa.tester.wifi.WifiInterfaceDetector
 import com.wpsa.tester.wifi.WifiNetwork
@@ -77,7 +76,6 @@ class ScannerViewModelTest {
         `when`(connectionReader.observe()).thenReturn(
             ConnectionSnapshot(ConnectionSecurityState.Disconnected, checkedAtMs = 1_000L)
         )
-        `when`(connectionReader.changes()).thenReturn(emptyFlow())
 
         viewModel = ScannerViewModel(
             rootManager = rootManager,
@@ -357,8 +355,8 @@ class ScannerViewModelTest {
         assertEquals("Scan complete.", details?.statusMessage)
     }
 
-    @Test fun openDetailsUpdatesOnDisconnectAndRoamingWithoutAlteringObservation() = runTest(testDispatcher) {
-        val selected = WifiNetwork(
+    @Test fun refreshDetailsConnectionAfterSwitchFromApAToApBClearsMatchedMode() = runTest(testDispatcher) {
+        val apA = WifiNetwork(
             ssid = "MixedAP",
             bssid = "AA:BB:CC:DD:EE:01",
             capabilities = "[WPA2-PSK-CCMP][RSN-SAE-CCMP][ESS]",
@@ -368,46 +366,83 @@ class ScannerViewModelTest {
             seenAtMs = 4_000L,
             channelWidth = android.net.wifi.ScanResult.CHANNEL_WIDTH_80MHZ
         )
-        val updates = MutableSharedFlow<ConnectionSnapshot>(extraBufferCapacity = 4)
-        var observerCancelled = false
-        val initialConnection = ConnectionSnapshot(
+        val apB = apA.copy(bssid = "AA:BB:CC:DD:EE:02", rssi = -60)
+        val onApA = ConnectionSnapshot(
             state = ConnectionSecurityState.Connected("aa:bb:cc:dd:ee:01", WIFI_SECURITY_SAE),
             checkedAtMs = 4_100L
         )
-        `when`(wifiScanner.scan()).thenReturn(ScanSnapshot(listOf(selected), "Scan includes cached results.", fresh = false))
-        `when`(connectionReader.observe()).thenReturn(initialConnection)
-        `when`(connectionReader.changes()).thenReturn(
-            updates.onCompletion { cause -> if (cause != null) observerCancelled = true }
+        val onApB = ConnectionSnapshot(
+            state = ConnectionSecurityState.Connected("aa:bb:cc:dd:ee:02", WIFI_SECURITY_PSK),
+            checkedAtMs = 5_500L
         )
+        `when`(wifiScanner.scan()).thenReturn(ScanSnapshot(listOf(apA, apB), "Scan includes cached results.", fresh = false))
+        `when`(connectionReader.observe()).thenReturn(onApA, onApB)
 
         viewModel.scanNetworks()
         runCurrent()
-        viewModel.openDetails(selected)
-        runCurrent()
-        assertEquals(initialConnection, viewModel.uiState.value.selectedDetails?.connection)
-
-        val roamed = ConnectionSnapshot(
-            state = ConnectionSecurityState.Connected("aa:bb:cc:dd:ee:02", WIFI_SECURITY_PSK),
-            checkedAtMs = 5_000L
+        viewModel.openDetails(apA)
+        val initial = viewModel.uiState.value.selectedDetails!!
+        assertEquals(onApA, initial.connection)
+        assertEquals(
+            ConnectedSecurityComparison.Matched("WPA3 (SAE)"),
+            compareConnectionSecurity(initial.network.bssid, initial.connection.state, sdkInt = 34)
         )
-        updates.emit(roamed)
-        runCurrent()
-        val afterRoam = viewModel.uiState.value.selectedDetails
-        assertEquals(roamed, afterRoam?.connection)
-        assertEquals(selected, afterRoam?.network)
-        assertFalse(afterRoam?.fresh ?: true)
-        assertEquals("Scan includes cached results.", afterRoam?.statusMessage)
 
-        val disconnected = ConnectionSnapshot(ConnectionSecurityState.Disconnected, checkedAtMs = 6_000L)
-        updates.emit(disconnected)
-        runCurrent()
-        assertEquals(disconnected, viewModel.uiState.value.selectedDetails?.connection)
-        assertEquals(selected, viewModel.uiState.value.selectedDetails?.network)
+        org.mockito.Mockito.clearInvocations(rootManager, wifiScanner, supplicantAdapter)
+        viewModel.refreshDetailsConnection()
+
+        val refreshed = viewModel.uiState.value.selectedDetails!!
+        assertEquals(onApB, refreshed.connection)
+        assertEquals(5_500L, refreshed.connection.checkedAtMs)
+        assertEquals(
+            ConnectedSecurityComparison.DifferentAccessPoint,
+            compareConnectionSecurity(refreshed.network.bssid, refreshed.connection.state, sdkInt = 34)
+        )
+        assertEquals(apA, refreshed.network)
+        assertFalse(refreshed.fresh)
+        assertEquals("Scan includes cached results.", refreshed.statusMessage)
+        org.mockito.Mockito.verifyNoInteractions(rootManager, wifiScanner, supplicantAdapter)
 
         viewModel.dismissDetails()
-        runCurrent()
         assertNull(viewModel.uiState.value.selectedDetails)
-        assertTrue(observerCancelled)
+    }
+
+    @Test fun refreshDetailsConnectionAfterDisconnectClearsMatchedMode() = runTest(testDispatcher) {
+        val apA = WifiNetwork(
+            ssid = "MixedAP",
+            bssid = "AA:BB:CC:DD:EE:01",
+            capabilities = "[WPA2-PSK-CCMP][RSN-SAE-CCMP][ESS]",
+            rssi = -56,
+            frequency = 5180,
+            isWpsAvailable = false,
+            seenAtMs = 4_000L,
+            channelWidth = android.net.wifi.ScanResult.CHANNEL_WIDTH_80MHZ
+        )
+        val onApA = ConnectionSnapshot(
+            state = ConnectionSecurityState.Connected("aa:bb:cc:dd:ee:01", WIFI_SECURITY_SAE),
+            checkedAtMs = 4_100L
+        )
+        val disconnected = ConnectionSnapshot(ConnectionSecurityState.Disconnected, checkedAtMs = 6_000L)
+        `when`(wifiScanner.scan()).thenReturn(ScanSnapshot(listOf(apA), "Scan complete.", fresh = true))
+        `when`(connectionReader.observe()).thenReturn(onApA, disconnected)
+
+        viewModel.scanNetworks()
+        runCurrent()
+        viewModel.openDetails(apA)
+        assertEquals(
+            ConnectedSecurityComparison.Matched("WPA3 (SAE)"),
+            compareConnectionSecurity(apA.bssid, viewModel.uiState.value.selectedDetails!!.connection.state, sdkInt = 34)
+        )
+
+        viewModel.refreshDetailsConnection()
+        val refreshed = viewModel.uiState.value.selectedDetails!!
+        assertEquals(disconnected, refreshed.connection)
+        assertEquals(
+            ConnectedSecurityComparison.Disconnected,
+            compareConnectionSecurity(apA.bssid, refreshed.connection.state, sdkInt = 34)
+        )
+        assertEquals(apA, refreshed.network)
+        assertTrue(refreshed.fresh)
     }
 
     @Test fun onResumeClearsSelectedDetailsWhenBlocked() {

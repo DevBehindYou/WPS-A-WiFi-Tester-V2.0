@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -34,6 +35,7 @@ fun AccessPointDetailsDialog(
     fresh: Boolean,
     statusMessage: String?,
     connection: ConnectionSnapshot,
+    onRefreshConnection: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val unknown = stringResource(R.string.unknown)
@@ -188,6 +190,17 @@ fun AccessPointDetailsDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onRefreshConnection) {
+                Icon(
+                    Icons.Default.Refresh,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.action_refresh_connection))
             }
         },
         confirmButton = {

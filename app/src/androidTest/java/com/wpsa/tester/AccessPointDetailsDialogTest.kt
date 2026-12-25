@@ -35,14 +35,17 @@ class AccessPointDetailsDialogTest {
             seenAtMs = 0L,
             channelWidth = ScanResult.CHANNEL_WIDTH_20MHZ
         )
-        val connection = ConnectionSnapshot(
-            state = ConnectionSecurityState.Connected(
-                bssid = "aa:bb:cc:dd:ee:55",
-                securityType = WIFI_SECURITY_PSK
-            ),
-            checkedAtMs = 0L
+        var connection by mutableStateOf(
+            ConnectionSnapshot(
+                state = ConnectionSecurityState.Connected(
+                    bssid = "aa:bb:cc:dd:ee:55",
+                    securityType = WIFI_SECURITY_PSK
+                ),
+                checkedAtMs = 0L
+            )
         )
         var cardClicks = 0
+        var refreshClicks = 0
         var showDetails by mutableStateOf(false)
         val staleLabel = "Scan declined or throttled. Showing cached results."
 
@@ -58,6 +61,16 @@ class AccessPointDetailsDialogTest {
                     fresh = false,
                     statusMessage = staleLabel,
                     connection = connection,
+                    onRefreshConnection = {
+                        refreshClicks += 1
+                        connection = ConnectionSnapshot(
+                            state = ConnectionSecurityState.Connected(
+                                bssid = "aa:bb:cc:dd:ee:99",
+                                securityType = WIFI_SECURITY_PSK
+                            ),
+                            checkedAtMs = 0L
+                        )
+                    },
                     onDismiss = { showDetails = false }
                 )
             }
@@ -77,7 +90,14 @@ class AccessPointDetailsDialogTest {
         ui.onNodeWithText(context.getString(R.string.label_connected_security)).performScrollTo().assertIsDisplayed()
         ui.onNodeWithText("PSK").performScrollTo().assertIsDisplayed()
         ui.onNodeWithText(context.getString(R.string.connected_security_not_checked)).performScrollTo().assertIsDisplayed()
-        ui.runOnIdle { assertEquals(0, cardClicks) }
+
+        ui.onNodeWithText(context.getString(R.string.action_refresh_connection)).performClick()
+        ui.onNodeWithText(context.getString(R.string.connected_security_different_ap)).performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("PSK").assertDoesNotExist()
+        ui.runOnIdle {
+            assertEquals(1, refreshClicks)
+            assertEquals(0, cardClicks)
+        }
 
         ui.onNodeWithText(context.getString(R.string.close)).performClick()
         ui.onNodeWithText(context.getString(R.string.cached_result_heading)).assertDoesNotExist()

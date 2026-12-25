@@ -78,7 +78,6 @@ class ScannerViewModel @Inject constructor(
     private var session: Job? = null
     private var scanning: Job? = null
     private var checking: Job? = null
-    private var connectionObserver: Job? = null
 
     fun refreshSystemState() {
         if (checking?.isActive == true || session?.isCompleted == false) return
@@ -97,7 +96,6 @@ class ScannerViewModel @Inject constructor(
     }
 
     fun onResume() {
-        stopConnectionObserver()
         val blocker = wifiScanner.blocker()
         _uiState.update {
             it.copy(
@@ -206,34 +204,19 @@ class ScannerViewModel @Inject constructor(
             }
             state.copy(selectedDetails = details)
         }
-        startConnectionObserver()
     }
 
-    fun dismissDetails() {
-        stopConnectionObserver()
-        _uiState.update { it.copy(selectedDetails = null) }
-    }
-
-    private fun startConnectionObserver() {
-        stopConnectionObserver()
-        connectionObserver = viewModelScope.launch {
-            connectionReader.changes().collect { snapshot ->
-                _uiState.update { state ->
-                    val current = state.selectedDetails ?: return@update state
-                    state.copy(selectedDetails = current.copy(connection = snapshot))
-                }
-            }
+    fun refreshDetailsConnection() {
+        if (_uiState.value.selectedDetails == null) return
+        val snapshot = connectionReader.observe()
+        _uiState.update { state ->
+            val current = state.selectedDetails ?: return@update state
+            state.copy(selectedDetails = current.copy(connection = snapshot))
         }
     }
 
-    private fun stopConnectionObserver() {
-        connectionObserver?.cancel()
-        connectionObserver = null
-    }
-
-    override fun onCleared() {
-        stopConnectionObserver()
-        super.onCleared()
+    fun dismissDetails() {
+        _uiState.update { it.copy(selectedDetails = null) }
     }
 
     fun openPinDialog(network: WifiNetwork) {
