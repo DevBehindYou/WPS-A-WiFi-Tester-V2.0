@@ -23,11 +23,15 @@ import com.wpsa.tester.ui.theme.MonospaceSmall
 import com.wpsa.tester.wifi.ConnectedSecurityComparison
 import com.wpsa.tester.wifi.ConnectionSnapshot
 import com.wpsa.tester.wifi.WifiNetwork
+import com.wpsa.tester.wifi.WpsAdvertisementStatus
+import com.wpsa.tester.wifi.WpsDeviceEvidence
+import com.wpsa.tester.wifi.WpsDeviceSupportStatus
 import com.wpsa.tester.wifi.channelWidthLabel
 import com.wpsa.tester.wifi.compareConnectionSecurity
 import com.wpsa.tester.wifi.formatObservationTime
 import com.wpsa.tester.wifi.isValidRssi
 import com.wpsa.tester.wifi.resolveObservationStatus
+import com.wpsa.tester.wifi.resolveWpsCompatibility
 
 @Composable
 fun AccessPointDetailsDialog(
@@ -35,6 +39,7 @@ fun AccessPointDetailsDialog(
     fresh: Boolean,
     statusMessage: String?,
     connection: ConnectionSnapshot,
+    deviceEvidence: WpsDeviceEvidence = WpsDeviceEvidence(),
     onRefreshConnection: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -90,6 +95,31 @@ fun AccessPointDetailsDialog(
         stringResource(R.string.connected_security_checked_format, checkedAtText)
     } else {
         stringResource(R.string.connected_security_not_checked)
+    }
+    val wpsCompatibility = remember(network.isWpsAvailable, deviceEvidence) {
+        resolveWpsCompatibility(network.isWpsAvailable, deviceEvidence)
+    }
+    val wpsAdText = when (wpsCompatibility.advertisement) {
+        WpsAdvertisementStatus.Observed -> stringResource(R.string.wps_ad_observed)
+        WpsAdvertisementStatus.NotObserved -> stringResource(R.string.wps_ad_not_observed)
+    }
+    val wpsSupportText = when (wpsCompatibility.deviceSupport) {
+        WpsDeviceSupportStatus.UnknownNotChecked -> stringResource(R.string.wps_support_unknown_unchecked)
+        WpsDeviceSupportStatus.UnknownRootUnavailable -> stringResource(R.string.wps_support_unknown_root_unavailable)
+        WpsDeviceSupportStatus.UnknownInterfaceMissing -> stringResource(R.string.wps_support_unknown_interface_missing)
+        WpsDeviceSupportStatus.ListedBoth -> stringResource(R.string.wps_support_listed_both)
+        WpsDeviceSupportStatus.ListedPbcOnly -> stringResource(R.string.wps_support_listed_pbc)
+        WpsDeviceSupportStatus.ListedPinOnly -> stringResource(R.string.wps_support_listed_pin)
+        WpsDeviceSupportStatus.NotListed -> stringResource(R.string.wps_support_not_listed)
+    }
+    val missingExplanation = when {
+        connectedComparison == ConnectedSecurityComparison.UnsupportedApi ->
+            stringResource(R.string.guidance_android_api_short)
+        connectedComparison == ConnectedSecurityComparison.UnavailableOrRedacted ->
+            stringResource(R.string.guidance_connected_unavailable_short)
+        network.channelWidth == null || network.channel == null ->
+            stringResource(R.string.guidance_metadata_missing_short)
+        else -> null
     }
 
     AlertDialog(
@@ -184,6 +214,35 @@ fun AccessPointDetailsDialog(
                     value = connectedSecurityText,
                     supportingText = checkedCaption
                 )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                Text(
+                    text = stringResource(R.string.wps_compatibility_heading),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                DetailRow(
+                    label = stringResource(R.string.label_wps_advertisement),
+                    value = wpsAdText
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                DetailRow(
+                    label = stringResource(R.string.label_device_wps_support),
+                    value = wpsSupportText
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                DetailRow(
+                    label = stringResource(R.string.label_session_outcome),
+                    value = stringResource(R.string.wps_session_outcome_unavailable)
+                )
+
+                if (missingExplanation != null) {
+                    Text(
+                        text = missingExplanation,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
 
                 Text(
                     text = stringResource(R.string.ap_details_read_only_note),

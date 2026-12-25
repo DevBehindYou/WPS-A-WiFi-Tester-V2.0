@@ -1,6 +1,13 @@
 package com.wpsa.tester.ui.screens
 
+import android.content.Intent
+import android.provider.Settings
+import com.wpsa.tester.R
 import com.wpsa.tester.ui.components.ReportPreview
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.wpsa.tester.wifi.GuidanceKind
+import com.wpsa.tester.wifi.resolveDiagnosticsGuidance
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -52,6 +59,15 @@ fun DiagnosticsScreen(
         loadDiagnostics()
     }
 
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        if (!isLoading) {
+            data?.let { current ->
+                data = diagnostics.refreshSystemFlags(current)
+            }
+        }
+        onPauseOrDispose { }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -95,71 +111,143 @@ fun DiagnosticsScreen(
                     Text("Failed to gather diagnostics. Tap refresh to retry.")
                 }
             } else {
-                Column(
+                DiagnosticsDetailsContent(
+                    state = state,
                     modifier = Modifier
                         .padding(padding)
                         .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun DiagnosticsDetailsContent(
+    state: DeviceDiagnosticsData,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    Column(
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        val guidanceItems = resolveDiagnosticsGuidance(
+            isWifiEnabled = state.isWifiEnabled,
+            isLocationEnabled = state.isLocationEnabled,
+            isRootGranted = state.isRootGranted,
+            activeInterface = state.activeInterface,
+            wpaCliPath = state.wpaCliPath,
+            pbcSupported = state.pbcSupported,
+            pinSupported = state.pinSupported,
+            apiLevel = state.apiLevel
+        )
+        if (guidanceItems.isNotEmpty()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    ExpandableCard(
-                        title = "📱 Device & Android OS",
-                        subtitle = "${state.manufacturer} ${state.model} (Android ${state.osVersion})",
-                        defaultExpanded = true,
-                        items = listOf(
-                            "Manufacturer" to state.manufacturer,
-                            "Model" to state.model,
-                            "Brand / Board" to "${state.brand} / ${state.board}",
-                            "Android Version" to "${state.osVersion} (API ${state.apiLevel})",
-                            "Security Patch" to state.securityPatch
-                        )
+                    Text(
+                        text = stringResource(R.string.compatibility_guidance_heading),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
-
-                    ExpandableCard(
-                        title = "🛡️ Root & SELinux",
-                        subtitle = if (state.isRootGranted) "Granted (${state.rootVersion ?: "Unknown"})" else "Denied / Unavailable",
-                        defaultExpanded = true,
-                        items = listOf(
-                            "Root Granted" to (if (state.isRootGranted) "Yes (libsu active)" else "No"),
-                            "Root Provider / Version" to (state.rootVersion ?: "Standard / Auto"),
-                            "SELinux Mode" to state.seLinuxMode
-                        )
-                    )
-
-                    ExpandableCard(
-                        title = "📶 Wi-Fi Subsystem",
-                        subtitle = "Interface: ${state.activeInterface ?: "Not detected"}",
-                        defaultExpanded = true,
-                        items = listOf(
-                            "Active Interface" to (state.activeInterface ?: "Not detected"),
-                            "MAC Address" to (state.macAddress ?: "Unknown"),
-                            "Wi-Fi Hardware Active" to (if (state.isWifiEnabled) "Enabled" else "Disabled"),
-                            "Location Services" to (if (state.isLocationEnabled) "Active" else "Disabled (Required)")
-                        )
-                    )
-
-                    ExpandableCard(
-                        title = "⚙️ Supplicant & Sockets",
-                        subtitle = "wpa_cli: ${if (!state.isRootGranted) "Unchecked" else if (state.wpaCliPath != null) "Available" else "Missing"}",
-                        defaultExpanded = true,
-                        items = listOf(
-                            "wpa_cli Binary" to (state.wpaCliPath ?: if (state.isRootGranted) "Not found" else "Unchecked"),
-                            "PBC command listed" to (state.pbcSupported?.toString() ?: "Unknown"),
-                            "PIN command listed" to (state.pinSupported?.toString() ?: "Unknown"),
-                            "Candidate directories" to if (state.discoveredSockets.isEmpty()) "None observed" else state.discoveredSockets.joinToString("\n")
-                        )
-                    )
-
-                    ExpandableCard(
-                        title = "🛠️ System Shell Commands",
-                        subtitle = "${state.availableCommands.values.count { it }}/${state.availableCommands.size} available",
-                        defaultExpanded = false,
-                        items = state.availableCommands.map { it.key to if (it.value) "Available" else "Not found" }
-                    )
+                    guidanceItems.forEach { kind ->
+                        val body = when (kind) {
+                            GuidanceKind.WIFI_OFF -> stringResource(R.string.guidance_wifi_off)
+                            GuidanceKind.LOCATION_OFF -> stringResource(R.string.enable_location_for_wifi)
+                            GuidanceKind.ANDROID_API_UNAVAILABLE -> stringResource(R.string.guidance_android_api_short)
+                            GuidanceKind.DEVICE_EVIDENCE_MISSING -> stringResource(R.string.guidance_device_evidence_missing)
+                            else -> null
+                        }
+                        if (body != null) {
+                            Text(
+                                text = body,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                    }
+                    if (GuidanceKind.WIFI_OFF in guidanceItems || GuidanceKind.LOCATION_OFF in guidanceItems) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (GuidanceKind.WIFI_OFF in guidanceItems) {
+                                TextButton(onClick = { context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }) {
+                                    Text(stringResource(R.string.enable_wifi))
+                                }
+                            }
+                            if (GuidanceKind.LOCATION_OFF in guidanceItems) {
+                                TextButton(onClick = { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }) {
+                                    Text(stringResource(R.string.open_location_settings))
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
+
+        ExpandableCard(
+            title = "📱 Device & Android OS",
+            subtitle = "${state.manufacturer} ${state.model} (Android ${state.osVersion})",
+            defaultExpanded = true,
+            items = listOf(
+                "Manufacturer" to state.manufacturer,
+                "Model" to state.model,
+                "Brand / Board" to "${state.brand} / ${state.board}",
+                "Android Version" to "${state.osVersion} (API ${state.apiLevel})",
+                "Security Patch" to state.securityPatch
+            )
+        )
+
+        ExpandableCard(
+            title = "🛡️ Root & SELinux",
+            subtitle = if (state.isRootGranted) "Granted (${state.rootVersion ?: "Unknown"})" else "Denied / Unavailable",
+            defaultExpanded = true,
+            items = listOf(
+                "Root Granted" to (if (state.isRootGranted) "Yes (libsu active)" else "No"),
+                "Root Provider / Version" to (state.rootVersion ?: "Standard / Auto"),
+                "SELinux Mode" to state.seLinuxMode
+            )
+        )
+
+        ExpandableCard(
+            title = "📶 Wi-Fi Subsystem",
+            subtitle = "Interface: ${state.activeInterface ?: "Not detected"}",
+            defaultExpanded = true,
+            items = listOf(
+                "Active Interface" to (state.activeInterface ?: "Not detected"),
+                "MAC Address" to (state.macAddress ?: "Unknown"),
+                "Wi-Fi Hardware Active" to (if (state.isWifiEnabled) "Enabled" else "Disabled"),
+                "Location Services" to (if (state.isLocationEnabled) "Active" else "Disabled (Required)")
+            )
+        )
+
+        ExpandableCard(
+            title = "⚙️ Supplicant & Sockets",
+            subtitle = "wpa_cli: ${if (!state.isRootGranted) "Unchecked" else if (state.wpaCliPath != null) "Available" else "Missing"}",
+            defaultExpanded = true,
+            items = listOf(
+                "wpa_cli Binary" to (state.wpaCliPath ?: if (state.isRootGranted) "Not found" else "Unchecked"),
+                "PBC command listed" to (state.pbcSupported?.toString() ?: "Unknown"),
+                "PIN command listed" to (state.pinSupported?.toString() ?: "Unknown"),
+                "Candidate directories" to if (state.discoveredSockets.isEmpty()) "None observed" else state.discoveredSockets.joinToString("\n")
+            )
+        )
+
+        ExpandableCard(
+            title = "🛠️ System Shell Commands",
+            subtitle = "${state.availableCommands.values.count { it }}/${state.availableCommands.size} available",
+            defaultExpanded = false,
+            items = state.availableCommands.map { it.key to if (it.value) "Available" else "Not found" }
+        )
     }
 }
 

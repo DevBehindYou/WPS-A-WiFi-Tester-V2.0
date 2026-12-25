@@ -38,9 +38,11 @@ import com.wpsa.tester.ui.theme.StatusError
 import com.wpsa.tester.ui.theme.StatusSuccess
 import com.wpsa.tester.ui.theme.StatusWarning
 import com.wpsa.tester.ui.viewmodels.ScannerViewModel
+import com.wpsa.tester.wifi.GuidanceKind
 import com.wpsa.tester.wifi.WifiNetwork
 import com.wpsa.tester.wifi.formatObservationTime
 import com.wpsa.tester.wifi.isValidRssi
+import com.wpsa.tester.wifi.resolveScannerGuidance
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -112,7 +114,15 @@ fun HomeScreen(
             )
 
             // Warning: Wi-Fi Disabled Banner
-            AnimatedVisibility(visible = !uiState.isWifiEnabled) {
+            val scannerGuidance = resolveScannerGuidance(
+                isWifiEnabled = uiState.isWifiEnabled,
+                needsPermission = uiState.needsPermission,
+                isLocationEnabled = uiState.isLocationEnabled,
+                isScanning = uiState.isScanning,
+                fresh = uiState.fresh,
+                hasNetworks = uiState.networks.isNotEmpty()
+            )
+            AnimatedVisibility(visible = scannerGuidance.primary == GuidanceKind.WIFI_OFF) {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
                     modifier = Modifier
@@ -135,7 +145,7 @@ fun HomeScreen(
                             Icon(Icons.Default.WifiOff, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                             Column {
                                 Text("Wi-Fi is turned off", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                Text("Enable Wi-Fi to scan nearby networks.", style = MaterialTheme.typography.bodySmall)
+                                Text(stringResource(R.string.guidance_wifi_off), style = MaterialTheme.typography.bodySmall)
                             }
                         }
                         Button(
@@ -151,7 +161,7 @@ fun HomeScreen(
             }
 
             // Warning: Location Disabled Banner (Required for Android 10-14 scan results)
-            AnimatedVisibility(visible = !uiState.isLocationEnabled && uiState.isWifiEnabled) {
+            AnimatedVisibility(visible = scannerGuidance.primary == GuidanceKind.LOCATION_OFF) {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
                     modifier = Modifier
@@ -188,23 +198,81 @@ fun HomeScreen(
                 }
             }
 
-            val message = uiState.statusMessage.orEmpty()
+            val rawMessage = uiState.statusMessage.orEmpty()
+            val message = if (!uiState.fresh && rawMessage.equals("Scan complete.", ignoreCase = true)) {
+                stringResource(R.string.cached_or_unverified_result)
+            } else {
+                rawMessage
+            }
             Column(Modifier.padding(horizontal = Dimensions.screenPadding, vertical = 6.dp)) {
                 Text("Nearby networks (${uiState.networks.size})", style = MaterialTheme.typography.titleMedium)
                 Text(if (uiState.isScanning) stringResource(R.string.scanning) else message, style = MaterialTheme.typography.bodySmall)
-                if (uiState.needsPermission && uiState.isWifiEnabled) {
-                    Row(Modifier.fillMaxWidth()) {
-                        TextButton(modifier = Modifier.weight(1f), onClick = {
-                            requestLocation.launch(arrayOf(
-                                android.Manifest.permission.ACCESS_COARSE_LOCATION,
-                                android.Manifest.permission.ACCESS_FINE_LOCATION
-                            ))
-                        }) { Text(stringResource(R.string.grant_permissions)) }
-                        TextButton(modifier = Modifier.weight(1f), onClick = {
-                            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                android.net.Uri.fromParts("package", context.packageName, null)))
-                        }) { Text(stringResource(R.string.open_app_settings)) }
+                if (scannerGuidance.primary == GuidanceKind.PERMISSION_MISSING) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.guidance_permission_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+                            Text(
+                                text = stringResource(R.string.guidance_permission_body),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+                            Row(Modifier.fillMaxWidth()) {
+                                TextButton(modifier = Modifier.weight(1f), onClick = {
+                                    requestLocation.launch(arrayOf(
+                                        android.Manifest.permission.ACCESS_COARSE_LOCATION,
+                                        android.Manifest.permission.ACCESS_FINE_LOCATION
+                                    ))
+                                }) { Text(stringResource(R.string.grant_permissions)) }
+                                TextButton(modifier = Modifier.weight(1f), onClick = {
+                                    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        android.net.Uri.fromParts("package", context.packageName, null)))
+                                }) { Text(stringResource(R.string.open_app_settings)) }
+                            }
+                        }
                     }
+                } else if (scannerGuidance.primary == GuidanceKind.CACHED_RESULTS) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.cached_result_heading),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                            Text(
+                                text = stringResource(R.string.guidance_cached_body),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                    }
+                }
+                if (GuidanceKind.ANDROID_API_UNAVAILABLE in scannerGuidance.notes) {
+                    Text(
+                        text = stringResource(R.string.guidance_android_api_short),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
                 }
             }
             LazyColumn(
@@ -243,6 +311,7 @@ fun HomeScreen(
             fresh = details.fresh,
             statusMessage = details.statusMessage,
             connection = details.connection,
+            deviceEvidence = details.deviceEvidence,
             onRefreshConnection = { viewModel.refreshDetailsConnection() },
             onDismiss = { viewModel.dismissDetails() }
         )

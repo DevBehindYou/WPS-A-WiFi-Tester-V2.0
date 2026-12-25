@@ -464,4 +464,94 @@ class ScannerViewModelTest {
         assertNull(viewModel.uiState.value.selectedDetails)
         assertTrue(viewModel.uiState.value.networks.isEmpty())
     }
+
+    @Test fun revokedPermissionOnResumeClearsCachedDataAndSetsPermissionGuidance() = runTest(testDispatcher) {
+        val network = WifiNetwork(
+            ssid = "OfficeAP",
+            bssid = "02:00:00:00:00:44",
+            capabilities = "[WPA2-PSK-CCMP][ESS]",
+            rssi = -55,
+            frequency = 5180,
+            isWpsAvailable = true,
+            seenAtMs = 5_000L
+        )
+        `when`(wifiScanner.blocker()).thenReturn(null)
+        `when`(wifiScanner.permitted()).thenReturn(true)
+        `when`(wifiScanner.scan()).thenReturn(ScanSnapshot(listOf(network), "Scan complete.", fresh = true))
+
+        viewModel.scanNetworks()
+        runCurrent()
+        viewModel.openDetails(network)
+        assertTrue(viewModel.uiState.value.fresh)
+        assertNotNull(viewModel.uiState.value.selectedDetails)
+
+        // Simulate user revoking precise location in Settings and returning to app.
+        val blockerMsg = "Allow precise location in App settings to scan for Wi-Fi."
+        `when`(wifiScanner.blocker()).thenReturn(blockerMsg)
+        `when`(wifiScanner.permitted()).thenReturn(false)
+
+        viewModel.onResume()
+        val state = viewModel.uiState.value
+        assertTrue(state.needsPermission)
+        assertFalse(state.fresh)
+        assertTrue(state.networks.isEmpty())
+        assertNull(state.selectedDetails)
+        assertEquals(blockerMsg, state.statusMessage)
+    }
+
+    @Test fun returningFromSettingsWithCachedScanNeverUpgradesCachedToFresh() = runTest(testDispatcher) {
+        val cached = WifiNetwork(
+            ssid = "CachedAP",
+            bssid = "02:00:00:00:00:45",
+            capabilities = "[WPA2-PSK-CCMP][ESS]",
+            rssi = -64,
+            frequency = 2412,
+            isWpsAvailable = true,
+            seenAtMs = 1_000L
+        )
+        `when`(wifiScanner.blocker()).thenReturn(null)
+        `when`(wifiScanner.permitted()).thenReturn(true)
+        `when`(wifiScanner.isWifiEnabled()).thenReturn(true)
+        `when`(wifiScanner.isLocationEnabled()).thenReturn(true)
+        `when`(wifiScanner.scan())
+            .thenReturn(ScanSnapshot(listOf(cached), "Scan complete.", fresh = true))
+            .thenReturn(ScanSnapshot(listOf(cached), "Scan declined or throttled. Showing cached results.", fresh = false))
+
+        viewModel.scanNetworks()
+        runCurrent()
+        assertTrue(viewModel.uiState.value.fresh)
+
+        // Return from Settings before next scan finishes: fresh drops to false immediately.
+        viewModel.onResume()
+        assertFalse(viewModel.uiState.value.fresh)
+        assertEquals(listOf(cached), viewModel.uiState.value.networks)
+
+        runCurrent()
+        val afterReturn = viewModel.uiState.value
+        assertFalse(afterReturn.fresh)
+        assertEquals("Scan declined or throttled. Showing cached results.", afterReturn.statusMessage)
+        assertEquals(listOf(cached), afterReturn.networks)
+    }
+
+    @Test fun openDetailsCapturesPassiveDeviceEvidenceWithoutCallingRoot() = runTest(testDispatcher) {
+        val network = WifiNetwork(
+            ssid = "EvidenceAP",
+            bssid = "02:00:00:00:00:46",
+            capabilities = "[WPA2-PSK-CCMP][WPS][ESS]",
+            rssi = -59,
+            frequency = 5180,
+            isWpsAvailable = true,
+            seenAtMs = 3_000L
+        )
+        `when`(wifiScanner.scan()).thenReturn(ScanSnapshot(listOf(network), "Scan complete.", fresh = true))
+        viewModel.scanNetworks()
+        runCurrent()
+        org.mockito.Mockito.clearInvocations(rootManager)
+
+        viewModel.openDetails(network)
+        val evidence = viewModel.uiState.value.selectedDetails?.deviceEvidence
+        assertEquals(com.wpsa.tester.root.RootState.UNKNOWN, evidence?.rootStatus)
+        assertFalse(evidence?.methodsChecked ?: true)
+        org.mockito.Mockito.verifyNoInteractions(rootManager)
+    }
 }

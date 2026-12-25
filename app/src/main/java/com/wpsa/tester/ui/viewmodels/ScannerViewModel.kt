@@ -12,6 +12,7 @@ import com.wpsa.tester.wifi.ConnectionSecurityState
 import com.wpsa.tester.wifi.ConnectionSnapshot
 import com.wpsa.tester.wifi.ConnectivityVerifier
 import com.wpsa.tester.wifi.WifiConnectionReader
+import com.wpsa.tester.wifi.WpsDeviceEvidence
 import com.wpsa.tester.wps.WpaSupplicantDetector
 import com.wpsa.tester.wps.WpsCapabilities
 import com.wpsa.tester.core.logging.AppLogger
@@ -33,7 +34,8 @@ data class AccessPointDetailsState(
     val network: WifiNetwork,
     val fresh: Boolean,
     val statusMessage: String?,
-    val connection: ConnectionSnapshot = ConnectionSnapshot(ConnectionSecurityState.UnavailableOrRedacted)
+    val connection: ConnectionSnapshot = ConnectionSnapshot(ConnectionSecurityState.UnavailableOrRedacted),
+    val deviceEvidence: WpsDeviceEvidence = WpsDeviceEvidence()
 )
 
 data class ScannerUiState(
@@ -187,19 +189,28 @@ class ScannerViewModel @Inject constructor(
         val connection = connectionReader.observe()
         _uiState.update { state ->
             val current = state.networks.firstOrNull { it.bssid == network.bssid }
+            val evidence = WpsDeviceEvidence(
+                rootStatus = state.rootStatus,
+                activeInterface = state.activeInterface,
+                methodsChecked = state.methods?.checked == true,
+                pbcListed = state.methods?.isPbcSupported == true,
+                pinListed = state.methods?.isPinSupported == true
+            )
             val details = if (current != null) {
                 AccessPointDetailsState(
                     network = current,
                     fresh = state.fresh,
                     statusMessage = state.statusMessage,
-                    connection = connection
+                    connection = connection,
+                    deviceEvidence = evidence
                 )
             } else {
                 AccessPointDetailsState(
                     network = network,
                     fresh = false,
                     statusMessage = NOT_SEEN_IN_LATEST_SCAN,
-                    connection = connection
+                    connection = connection,
+                    deviceEvidence = evidence
                 )
             }
             state.copy(selectedDetails = details)
