@@ -29,6 +29,8 @@ import com.wpsa.tester.root.SuCommandExecutor
 import com.wpsa.tester.wifi.ConnectedSecurityComparison
 import com.wpsa.tester.wifi.ConnectionSecurityState
 import com.wpsa.tester.wifi.ConnectionSnapshot
+import com.wpsa.tester.wifi.ManufacturerLookupResult
+import com.wpsa.tester.wifi.OuiManufacturerLookup
 import com.wpsa.tester.wifi.WIFI_SECURITY_PSK
 import com.wpsa.tester.wifi.WIFI_SECURITY_SAE
 import com.wpsa.tester.wifi.WifiConnectionReader
@@ -53,6 +55,7 @@ class ScannerViewModelTest {
     private lateinit var pinManager: WpsPinManager
     private lateinit var settingsRepository: SettingsRepository
     private lateinit var connectionReader: WifiConnectionReader
+    private lateinit var manufacturerLookup: OuiManufacturerLookup
     private lateinit var logger: AppLogger
     private lateinit var viewModel: ScannerViewModel
 
@@ -68,6 +71,7 @@ class ScannerViewModelTest {
         pinManager = WpsPinManager(executor, logger)
         settingsRepository = mock(SettingsRepository::class.java)
         connectionReader = mock(WifiConnectionReader::class.java)
+        manufacturerLookup = mock(OuiManufacturerLookup::class.java)
 
         `when`(rootManager.rootState).thenReturn(MutableStateFlow(RootState.GRANTED))
         `when`(wifiScanner.isWifiEnabled()).thenReturn(true)
@@ -76,6 +80,10 @@ class ScannerViewModelTest {
         `when`(connectionReader.observe()).thenReturn(
             ConnectionSnapshot(ConnectionSecurityState.Disconnected, checkedAtMs = 1_000L)
         )
+        kotlinx.coroutines.runBlocking {
+            `when`(manufacturerLookup.lookup(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(ManufacturerLookupResult.Unknown)
+        }
 
         viewModel = ScannerViewModel(
             rootManager = rootManager,
@@ -87,6 +95,7 @@ class ScannerViewModelTest {
             detector = detector,
             verifier = mock(com.wpsa.tester.wifi.ConnectivityVerifier::class.java),
             connectionReader = connectionReader,
+            manufacturerLookup = manufacturerLookup,
             logger = logger
         )
     }
@@ -553,5 +562,39 @@ class ScannerViewModelTest {
         assertEquals(com.wpsa.tester.root.RootState.UNKNOWN, evidence?.rootStatus)
         assertFalse(evidence?.methodsChecked ?: true)
         org.mockito.Mockito.verifyNoInteractions(rootManager)
+    }
+
+    @Test fun openDetailsResolvesManufacturerAndIgnoresStaleLookup() = runTest(testDispatcher) {
+        val apA = WifiNetwork(
+            ssid = "FirstAP",
+            bssid = "00:1A:2B:00:00:01",
+            capabilities = "[WPA2-PSK-CCMP][ESS]",
+            rssi = -55,
+            frequency = 2437,
+            isWpsAvailable = false,
+            seenAtMs = 2_000L
+        )
+        val apB = apA.copy(ssid = "SecondAP", bssid = "00:1A:2B:30:00:02")
+        `when`(wifiScanner.scan()).thenReturn(ScanSnapshot(listOf(apA, apB), "Scan complete.", fresh = true))
+        `when`(manufacturerLookup.lookup(apA.bssid)).thenAnswer {
+            kotlinx.coroutines.runBlocking {
+                delay(500)
+                ManufacturerLookupResult.Known("StaleCorp")
+            }
+        }
+        `when`(manufacturerLookup.lookup(apB.bssid)).thenReturn(ManufacturerLookupResult.Known("CurrentCorp"))
+
+        viewModel.scanNetworks()
+        runCurrent()
+
+        viewModel.openDetails(apA)
+        viewModel.openDetails(apB)
+        runCurrent()
+
+        assertEquals(apB.bssid, viewModel.uiState.value.selectedDetails?.network?.bssid)
+        assertEquals(
+            ManufacturerLookupResult.Known("CurrentCorp"),
+            viewModel.uiState.value.selectedDetails?.manufacturer
+        )
     }
 }

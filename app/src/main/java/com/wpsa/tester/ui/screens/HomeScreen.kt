@@ -312,6 +312,7 @@ fun HomeScreen(
             statusMessage = details.statusMessage,
             connection = details.connection,
             deviceEvidence = details.deviceEvidence,
+            manufacturer = details.manufacturer,
             onRefreshConnection = { viewModel.refreshDetailsConnection() },
             onDismiss = { viewModel.dismissDetails() }
         )

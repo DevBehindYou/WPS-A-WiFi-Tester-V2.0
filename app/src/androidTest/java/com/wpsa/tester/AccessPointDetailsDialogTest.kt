@@ -14,6 +14,7 @@ import com.wpsa.tester.ui.components.AccessPointDetailsDialog
 import com.wpsa.tester.ui.screens.NetworkCard
 import com.wpsa.tester.wifi.ConnectionSecurityState
 import com.wpsa.tester.wifi.ConnectionSnapshot
+import com.wpsa.tester.wifi.ManufacturerLookupResult
 import com.wpsa.tester.wifi.WIFI_SECURITY_PSK
 import com.wpsa.tester.wifi.WifiNetwork
 import org.junit.Assert.assertEquals
@@ -61,6 +62,7 @@ class AccessPointDetailsDialogTest {
                     fresh = false,
                     statusMessage = staleLabel,
                     connection = connection,
+                    manufacturer = ManufacturerLookupResult.LocallyAdministered,
                     onRefreshConnection = {
                         refreshClicks += 1
                         connection = ConnectionSnapshot(
@@ -85,6 +87,9 @@ class AccessPointDetailsDialogTest {
         ui.onNodeWithText("20 MHz").performScrollTo().assertIsDisplayed()
         ui.onNodeWithText(context.getString(R.string.signal_strength_format, -60, "Good")).performScrollTo().assertIsDisplayed()
         ui.onNodeWithText(unknown).performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText(context.getString(R.string.label_last_observation)).performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText(context.getString(R.string.label_likely_manufacturer)).performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText(context.getString(R.string.manufacturer_locally_administered)).performScrollTo().assertIsDisplayed()
         ui.onNodeWithText(context.getString(R.string.label_advertised_security)).performScrollTo().assertIsDisplayed()
         ui.onNodeWithText("WPA3 / WPA2").performScrollTo().assertIsDisplayed()
         ui.onNodeWithText(context.getString(R.string.label_connected_security)).performScrollTo().assertIsDisplayed()

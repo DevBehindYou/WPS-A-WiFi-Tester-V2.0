@@ -26,6 +26,7 @@ import com.wpsa.tester.R
 import com.wpsa.tester.ui.theme.MonospaceSmall
 import com.wpsa.tester.wifi.ConnectedSecurityComparison
 import com.wpsa.tester.wifi.ConnectionSnapshot
+import com.wpsa.tester.wifi.ManufacturerLookupResult
 import com.wpsa.tester.wifi.WifiNetwork
 import com.wpsa.tester.wifi.WpsAdvertisementStatus
 import com.wpsa.tester.wifi.WpsDeviceEvidence
@@ -46,6 +47,7 @@ fun AccessPointDetailsDialog(
     statusMessage: String?,
     connection: ConnectionSnapshot,
     deviceEvidence: WpsDeviceEvidence = WpsDeviceEvidence(),
+    manufacturer: ManufacturerLookupResult = ManufacturerLookupResult.Unknown,
     onRefreshConnection: () -> Unit,
     onDismiss: () -> Unit,
     onCopySummary: ((String) -> Unit)? = null
@@ -113,6 +115,12 @@ fun AccessPointDetailsDialog(
     }
     val wpsCompatibility = remember(network.isWpsAvailable, deviceEvidence) {
         resolveWpsCompatibility(network.isWpsAvailable, deviceEvidence)
+    }
+    val manufacturerText = when (manufacturer) {
+        is ManufacturerLookupResult.Known -> manufacturer.name
+        ManufacturerLookupResult.LocallyAdministered ->
+            stringResource(R.string.manufacturer_locally_administered)
+        ManufacturerLookupResult.Unknown -> unknown
     }
     val wpsAdText = when (wpsCompatibility.advertisement) {
         WpsAdvertisementStatus.Observed -> stringResource(R.string.wps_ad_observed)
@@ -218,6 +226,11 @@ fun AccessPointDetailsDialog(
                 DetailRow(label = stringResource(R.string.label_signal), value = signalText)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 DetailRow(label = stringResource(R.string.label_last_observation), value = observedText)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                DetailRow(
+                    label = stringResource(R.string.label_likely_manufacturer),
+                    value = manufacturerText
+                )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 DetailRow(
                     label = stringResource(R.string.label_advertised_security),

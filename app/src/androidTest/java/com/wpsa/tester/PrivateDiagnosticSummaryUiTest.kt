@@ -15,6 +15,7 @@ import com.wpsa.tester.root.RootState
 import com.wpsa.tester.ui.components.AccessPointDetailsDialog
 import com.wpsa.tester.wifi.ConnectionSecurityState
 import com.wpsa.tester.wifi.ConnectionSnapshot
+import com.wpsa.tester.wifi.ManufacturerLookupResult
 import com.wpsa.tester.wifi.WIFI_SECURITY_PSK
 import com.wpsa.tester.wifi.WifiNetwork
 import com.wpsa.tester.wifi.WpsDeviceEvidence
@@ -38,6 +39,7 @@ class PrivateDiagnosticSummaryUiTest {
         val syntheticCredential = "psk=SyntheticSecret!"
         val syntheticPin = "PIN=87654321"
         val syntheticLog = "E/wpa_supplicant: synthetic log leak"
+        val syntheticVendor = "ExampleVendorCorp"
         val syntheticStatus = "Scan throttled bssid=$syntheticBssid ip=$syntheticIp"
 
         val initialNetwork = WifiNetwork(
@@ -103,6 +105,7 @@ class PrivateDiagnosticSummaryUiTest {
                 statusMessage = statusMessage,
                 connection = connection,
                 deviceEvidence = initialEvidence,
+                manufacturer = ManufacturerLookupResult.Known(syntheticVendor),
                 onRefreshConnection = {},
                 onDismiss = {},
                 onCopySummary = { copiedTexts.add(it) }
@@ -110,6 +113,8 @@ class PrivateDiagnosticSummaryUiTest {
         }
 
         // 1. Open preview, mutate underlying state while open, verify preview stays frozen, then Cancel.
+        ui.onNodeWithText(context.getString(R.string.label_likely_manufacturer)).performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText(syntheticVendor).performScrollTo().assertIsDisplayed()
         ui.onNodeWithText(context.getString(R.string.action_preview_summary)).performScrollTo().performClick()
         ui.onNodeWithText("Review before copying").assertIsDisplayed()
         ui.onNodeWithText(expectedInitialSnapshot).assertIsDisplayed()
@@ -158,6 +163,8 @@ class PrivateDiagnosticSummaryUiTest {
                 syntheticCredential,
                 syntheticPin,
                 syntheticLog,
+                syntheticVendor,
+                "Likely manufacturer",
                 "wpa_supplicant",
                 "-79 dBm"
             ).forEach { forbidden ->

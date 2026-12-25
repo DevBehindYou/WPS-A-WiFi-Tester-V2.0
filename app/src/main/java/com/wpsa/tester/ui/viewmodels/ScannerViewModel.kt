@@ -11,6 +11,8 @@ import kotlinx.coroutines.*
 import com.wpsa.tester.wifi.ConnectionSecurityState
 import com.wpsa.tester.wifi.ConnectionSnapshot
 import com.wpsa.tester.wifi.ConnectivityVerifier
+import com.wpsa.tester.wifi.ManufacturerLookupResult
+import com.wpsa.tester.wifi.OuiManufacturerLookup
 import com.wpsa.tester.wifi.WifiConnectionReader
 import com.wpsa.tester.wifi.WpsDeviceEvidence
 import com.wpsa.tester.wps.WpaSupplicantDetector
@@ -35,7 +37,8 @@ data class AccessPointDetailsState(
     val fresh: Boolean,
     val statusMessage: String?,
     val connection: ConnectionSnapshot = ConnectionSnapshot(ConnectionSecurityState.UnavailableOrRedacted),
-    val deviceEvidence: WpsDeviceEvidence = WpsDeviceEvidence()
+    val deviceEvidence: WpsDeviceEvidence = WpsDeviceEvidence(),
+    val manufacturer: ManufacturerLookupResult = ManufacturerLookupResult.Unknown
 )
 
 data class ScannerUiState(
@@ -71,6 +74,7 @@ class ScannerViewModel @Inject constructor(
     private val detector: WpaSupplicantDetector,
     private val verifier: ConnectivityVerifier,
     private val connectionReader: WifiConnectionReader,
+    private val manufacturerLookup: OuiManufacturerLookup,
     private val logger: AppLogger
 ) : ViewModel() {
 
@@ -80,6 +84,7 @@ class ScannerViewModel @Inject constructor(
     private var session: Job? = null
     private var scanning: Job? = null
     private var checking: Job? = null
+    private var manufacturerJob: Job? = null
 
     fun refreshSystemState() {
         if (checking?.isActive == true || session?.isCompleted == false) return
@@ -98,6 +103,7 @@ class ScannerViewModel @Inject constructor(
     }
 
     fun onResume() {
+        manufacturerJob?.cancel()
         val blocker = wifiScanner.blocker()
         _uiState.update {
             it.copy(
@@ -186,7 +192,9 @@ class ScannerViewModel @Inject constructor(
     }
 
     fun openDetails(network: WifiNetwork) {
+        manufacturerJob?.cancel()
         val connection = connectionReader.observe()
+        val resolvedBssid = _uiState.value.networks.firstOrNull { it.bssid == network.bssid }?.bssid ?: network.bssid
         _uiState.update { state ->
             val current = state.networks.firstOrNull { it.bssid == network.bssid }
             val evidence = WpsDeviceEvidence(
@@ -215,6 +223,14 @@ class ScannerViewModel @Inject constructor(
             }
             state.copy(selectedDetails = details)
         }
+        manufacturerJob = viewModelScope.launch {
+            val resolved = manufacturerLookup.lookup(resolvedBssid)
+            _uiState.update { state ->
+                val active = state.selectedDetails ?: return@update state
+                if (active.network.bssid != resolvedBssid) return@update state
+                state.copy(selectedDetails = active.copy(manufacturer = resolved))
+            }
+        }
     }
 
     fun refreshDetailsConnection() {
@@ -227,6 +243,7 @@ class ScannerViewModel @Inject constructor(
     }
 
     fun dismissDetails() {
+        manufacturerJob?.cancel()
         _uiState.update { it.copy(selectedDetails = null) }
     }
 
