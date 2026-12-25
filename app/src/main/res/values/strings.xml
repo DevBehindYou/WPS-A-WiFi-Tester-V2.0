@@ -103,6 +103,7 @@
     <string name="wps_support_not_listed">Not listed by device tool</string>
     <string name="label_session_outcome">Session outcome</string>
     <string name="wps_session_outcome_unavailable">Unavailable (not run)</string>
+    <string name="action_preview_summary">Preview private summary</string>
 
     <!-- Connection Progress Screen -->
     <string name="wps_connection">WPS Connection</string>

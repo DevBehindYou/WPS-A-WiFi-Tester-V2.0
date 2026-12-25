@@ -103,6 +103,7 @@
     <string name="wps_support_not_listed">No listado por la herramienta</string>
     <string name="label_session_outcome">Resultado de sesión</string>
     <string name="wps_session_outcome_unavailable">No disponible (no ejecutado)</string>
+    <string name="action_preview_summary">Previsualizar resumen privado</string>
 
     <!-- Connection Progress Screen -->
     <string name="wps_connection">Conexión WPS</string>
