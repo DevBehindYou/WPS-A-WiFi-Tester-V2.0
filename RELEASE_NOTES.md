@@ -1,3 +1,33 @@
+# WPS/A Tester v1.1.0 (Draft — pending signing and publication)
+
+Requires Android 7.0 (API 24) or later. Package `com.wpsa.tester` (version code 3). Debug builds continue to install separately as `com.wpsa.tester.debug`. The application manifest requests no `INTERNET` permission.
+
+## What changed
+
+- **Access Point Details (read-only)** — Inspect band, channel, channel width, signal strength, and last observation time using existing Android scan results (no root or extra scan required). Unknown or unmapped values (such as off-grid frequencies) display as `Unknown`, and cached observations remain clearly labeled.
+- **Advertised vs. connected security** — Compare what an access point advertises with what Android reports for the active connection on Android 12+ (API 31+). Observed connection modes appear only when Android reports a matching non-redacted BSSID; use **Refresh connection** to re-read connection state on demand with a visible timestamp.
+- **Compatibility & missing-data guidance** — Clearer read-only guidance for Wi-Fi off, Location off, missing or revoked precise Location permission, cached/unverified scan results, API < 31 limitations, and missing device-side WPS evidence. Returning from Android Settings refreshes Diagnostics Wi-Fi/Location flags without automatically re-running full root diagnostics. WPS advertisement, device support, and session outcome are displayed separately.
+- **Private diagnostic summary preview** — Preview and copy an identifier-free, vendor-free plain-text summary directly from **Access Point Details** using a strict typed allowlist (band, channel, width, signal, freshness, security labels, WPS compatibility statuses, and Android API level). Preview and **Copy** use the same frozen snapshot; **Cancel** and Back/dismiss leave the clipboard untouched.
+- **Offline likely manufacturer lookup** — Read-only **Likely manufacturer** row in **Access Point Details** backed by a sanitized offline Wireshark `manuf` dataset (`GPL-2.0-or-later`, compatible with `AGPL-3.0`, 58,726 entries across 24/28/36-bit prefixes). Rejects invalid, multicast, zeroed, and Android-redacted addresses, labels locally administered addresses explicitly, and excludes manufacturer names from copied diagnostic summaries. Legacy `vendor.db` remains excluded.
+- **Phone layout fix** — Fixed double status-bar inset on the phone navigation scaffold across Networks, Diagnostics, Logs, and Settings (PR #17).
+- **Documentation** — Clarified in README that ordinary Wi-Fi scanning works without root while advanced diagnostics depend on device support and root access (PR #15).
+
+## Dataset provenance & licensing
+
+- **Source:** Wireshark `manuf` automated dataset (`Last-Modified: Fri, 25 Dec 2026 10:40:05 GMT`, `GPL-2.0-or-later`), assembled from IEEE Registration Authority public registries.
+- **Packaged notices & license texts:** `assets/oui-NOTICE.txt`, `assets/oui-metadata.json`, `assets/oui-GPL-2.0.txt`, `assets/oui-GPL-3.0.txt`.
+- **Checksums:**
+  - `sourceCompressedSha256` (`wireshark-manuf-2026-12-25.gz`, `824,305` B): `ab04b8b50fcf82a37e91af334b23f9c1a7cf0149fcc8d94baa4999f55cfbcbd4`
+  - `sourceSha256` (uncompressed `manuf`, `3,211,537` B): `3f2d71a844f907de289a2e6e268ea08058cb3044d178845e8adc7f4ac21cbbad`
+  - `outputSha256` (`assets/oui-prefixes.tsv`, LF, `1,091,823` B): `094cfcb4fccea875ad588cc2901b3b8599cfd52ad649df45d2c8d273316ab9af`
+
+## Known limits & deferred items
+
+- Live WPS router sessions and root-dependent operations remain outside v1.1.0 verification.
+- API 24–30 devices, three-button navigation, ultra-compact (`<360dp`) hardware, and tablet/wide-screen layouts were not re-tested on physical hardware for this candidate.
+- Production signing, tagging, release publication, and attaching `wireshark-manuf-2026-12-25.gz` + `SHA256SUMS.txt` happen only after release-prep review and explicit authorization.
+- Later roadmap versions (`v1.2.0`, `v1.2.1`, `v1.3.0`, `v1.3.1`) remain planned follow-up releases.
+
 # WPS/A Tester v1.0.1
 
 Released **21 December 2026 (UTC)** · [GitHub release](https://github.com/DevBehindYou/WPS-A-WiFi-Tester-V2.0/releases/tag/v1.0.1) · [Source at `0ff2d7e`](https://github.com/DevBehindYou/WPS-A-WiFi-Tester-V2.0/tree/v1.0.1)
