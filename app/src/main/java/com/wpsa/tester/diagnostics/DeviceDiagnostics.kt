@@ -33,6 +33,9 @@ data class DeviceDiagnosticsData(
     val wpaCliPath: String?,
     val availableCommands: Map<String, Boolean>
 ) {
+    fun withSystemFlags(isWifiEnabled: Boolean, isLocationEnabled: Boolean): DeviceDiagnosticsData =
+        copy(isWifiEnabled = isWifiEnabled, isLocationEnabled = isLocationEnabled)
+
     fun toMarkdown(): String {
         return buildString {
             appendLine("# WPS/A Tester — Device Diagnostics Report")
@@ -78,6 +81,12 @@ class DeviceDiagnostics @Inject constructor(
     private val wifiScanner: WifiScanner,
     private val executor: SuCommandExecutor
 ) {
+    fun refreshSystemFlags(current: DeviceDiagnosticsData): DeviceDiagnosticsData =
+        current.withSystemFlags(
+            isWifiEnabled = wifiScanner.isWifiEnabled(),
+            isLocationEnabled = wifiScanner.isLocationEnabled()
+        )
+
     suspend fun gatherDiagnostics(): DeviceDiagnosticsData = withContext(Dispatchers.IO) {
         val rootAvail = rootCapabilityDetector.isRootAvailable()
         val selinux = if (rootAvail) rootCapabilityDetector.getSELinuxStatus() else "Unknown"
