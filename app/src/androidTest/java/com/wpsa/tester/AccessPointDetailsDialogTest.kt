@@ -90,6 +90,10 @@ class AccessPointDetailsDialogTest {
         ui.onNodeWithText(context.getString(R.string.label_connected_security)).performScrollTo().assertIsDisplayed()
         ui.onNodeWithText("PSK").performScrollTo().assertIsDisplayed()
         ui.onNodeWithText(context.getString(R.string.connected_security_not_checked)).performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText(context.getString(R.string.wps_compatibility_heading)).performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText(context.getString(R.string.wps_ad_not_observed)).performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText(context.getString(R.string.wps_support_unknown_unchecked)).performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText(context.getString(R.string.wps_session_outcome_unavailable)).performScrollTo().assertIsDisplayed()
 
         ui.onNodeWithText(context.getString(R.string.action_refresh_connection)).performClick()
         ui.onNodeWithText(context.getString(R.string.connected_security_different_ap)).performScrollTo().assertIsDisplayed()

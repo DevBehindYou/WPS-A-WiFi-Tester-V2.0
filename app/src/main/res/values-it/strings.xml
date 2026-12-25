@@ -79,6 +79,30 @@
     <string name="connected_security_checked_format">Controllato %1$s</string>
     <string name="connected_security_not_checked">Non controllato</string>
     <string name="action_refresh_connection">Aggiorna connessione</string>
+    <string name="compatibility_guidance_heading">Compatibilità e dati mancanti</string>
+    <string name="guidance_wifi_off">Il Wi-Fi è disattivato: Android non può cercare reti vicine né leggere la connessione attiva. Attiva il Wi-Fi nelle Impostazioni.</string>
+    <string name="guidance_permission_title">Permesso di posizione precisa richiesto</string>
+    <string name="guidance_permission_body">Android richiede la posizione precisa per restituire risultati di scansione Wi-Fi e dettagli completi della connessione. Se il permesso è stato negato o revocato, concedilo qui sotto o nelle impostazioni dell\'app. Non vengono raccolte coordinate GPS.</string>
+    <string name="guidance_cached_body">Android ha restituito osservazioni precedenti o non verificate anziché una scansione recente. I risultati memorizzati restano contrassegnati come in cache finché non si completa una nuova scansione.</string>
+    <string name="guidance_android_api_short">La modalità di sicurezza connessa richiede Android 12 (API 31) o successivo e non è disponibile su questa versione.</string>
+    <string name="guidance_connected_unavailable_short">Android non ha fornito un BSSID valido o dettagli di connessione. Controlla il permesso di posizione precisa e i servizi di localizzazione.</string>
+    <string name="guidance_metadata_missing_short">Canale o larghezza canale è Sconosciuto perché Android non ha riportato un valore standard mappabile.</string>
+    <string name="guidance_device_evidence_missing">La scansione funziona senza root. Senza root, interfaccia attiva, wpa_cli o elenco comandi, la compatibilità WPS del dispositivo è sconosciuta, non confermata come non supportata.</string>
+    <string name="open_location_settings">Impostazioni posizione</string>
+    <string name="wps_compatibility_heading">Compatibilità WPS</string>
+    <string name="label_wps_advertisement">Annuncio WPS</string>
+    <string name="wps_ad_observed">Osservato nella scansione</string>
+    <string name="wps_ad_not_observed">Non osservato nella scansione</string>
+    <string name="label_device_wps_support">Supporto dispositivo</string>
+    <string name="wps_support_unknown_unchecked">Sconosciuto (non verificato)</string>
+    <string name="wps_support_unknown_root_unavailable">Sconosciuto (root non disponibile)</string>
+    <string name="wps_support_unknown_interface_missing">Sconosciuto (interfaccia assente)</string>
+    <string name="wps_support_listed_both">Elencato (PBC, PIN)</string>
+    <string name="wps_support_listed_pbc">Elencato (solo PBC)</string>
+    <string name="wps_support_listed_pin">Elencato (solo PIN)</string>
+    <string name="wps_support_not_listed">Non elencato dallo strumento</string>
+    <string name="label_session_outcome">Esito sessione</string>
+    <string name="wps_session_outcome_unavailable">Non disponibile (non eseguito)</string>
 
     <!-- Connection Progress Screen -->
     <string name="wps_connection">Connessione WPS</string>

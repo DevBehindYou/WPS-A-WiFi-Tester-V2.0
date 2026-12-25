@@ -79,6 +79,30 @@
     <string name="connected_security_checked_format">Checked %1$s</string>
     <string name="connected_security_not_checked">Not checked</string>
     <string name="action_refresh_connection">Refresh connection</string>
+    <string name="compatibility_guidance_heading">Compatibility &amp; missing data</string>
+    <string name="guidance_wifi_off">Wi-Fi is turned off, so Android cannot scan nearby networks or read an active connection. Turn on Wi-Fi in Settings.</string>
+    <string name="guidance_permission_title">Precise location permission needed</string>
+    <string name="guidance_permission_body">Android requires precise location to return Wi-Fi scan results and unredacted connection details. If permission was denied or revoked, grant it below or in App settings. No GPS coordinates are collected.</string>
+    <string name="guidance_cached_body">Android returned earlier or unverified observations rather than a fresh scan. Cached results stay marked cached until a new scan completes.</string>
+    <string name="guidance_android_api_short">Connected security mode requires Android 12 (API 31) or later, so it is unavailable on this OS version.</string>
+    <string name="guidance_connected_unavailable_short">Android did not expose a valid BSSID or connection details. Check precise location permission and system Location services.</string>
+    <string name="guidance_metadata_missing_short">Channel or channel width is Unknown because Android did not report a standard mapped value for this observation.</string>
+    <string name="guidance_device_evidence_missing">Scanning works without root. Missing root access, active interface, wpa_cli, or command listings means device-side WPS compatibility is unknown — not confirmed unsupported.</string>
+    <string name="open_location_settings">Location settings</string>
+    <string name="wps_compatibility_heading">WPS compatibility</string>
+    <string name="label_wps_advertisement">WPS advertisement</string>
+    <string name="wps_ad_observed">Observed in scan</string>
+    <string name="wps_ad_not_observed">Not observed in scan</string>
+    <string name="label_device_wps_support">Device support</string>
+    <string name="wps_support_unknown_unchecked">Unknown (not checked)</string>
+    <string name="wps_support_unknown_root_unavailable">Unknown (root unavailable)</string>
+    <string name="wps_support_unknown_interface_missing">Unknown (interface missing)</string>
+    <string name="wps_support_listed_both">Listed (PBC, PIN)</string>
+    <string name="wps_support_listed_pbc">Listed (PBC only)</string>
+    <string name="wps_support_listed_pin">Listed (PIN only)</string>
+    <string name="wps_support_not_listed">Not listed by device tool</string>
+    <string name="label_session_outcome">Session outcome</string>
+    <string name="wps_session_outcome_unavailable">Unavailable (not run)</string>
 
     <!-- Connection Progress Screen -->
     <string name="wps_connection">WPS Connection</string>

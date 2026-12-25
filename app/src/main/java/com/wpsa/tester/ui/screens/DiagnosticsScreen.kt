@@ -1,6 +1,13 @@
 package com.wpsa.tester.ui.screens
 
+import android.content.Intent
+import android.provider.Settings
+import com.wpsa.tester.R
 import com.wpsa.tester.ui.components.ReportPreview
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.wpsa.tester.wifi.GuidanceKind
+import com.wpsa.tester.wifi.resolveDiagnosticsGuidance
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -28,6 +35,7 @@ import com.wpsa.tester.diagnostics.DeviceDiagnosticsData
 fun DiagnosticsScreen(
     diagnostics: DeviceDiagnostics
 ) {
+    val context = LocalContext.current
     var preview by remember { mutableStateOf<String?>(null) }
     preview?.let { ReportPreview(it) { preview = null } }
     val coroutineScope = rememberCoroutineScope()
@@ -103,6 +111,66 @@ fun DiagnosticsScreen(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    val guidanceItems = resolveDiagnosticsGuidance(
+                        isWifiEnabled = state.isWifiEnabled,
+                        isLocationEnabled = state.isLocationEnabled,
+                        isRootGranted = state.isRootGranted,
+                        activeInterface = state.activeInterface,
+                        wpaCliPath = state.wpaCliPath,
+                        pbcSupported = state.pbcSupported,
+                        pinSupported = state.pinSupported,
+                        apiLevel = state.apiLevel
+                    )
+                    if (guidanceItems.isNotEmpty()) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.compatibility_guidance_heading),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                                guidanceItems.forEach { kind ->
+                                    val body = when (kind) {
+                                        GuidanceKind.WIFI_OFF -> stringResource(R.string.guidance_wifi_off)
+                                        GuidanceKind.LOCATION_OFF -> stringResource(R.string.enable_location_for_wifi)
+                                        GuidanceKind.ANDROID_API_UNAVAILABLE -> stringResource(R.string.guidance_android_api_short)
+                                        GuidanceKind.DEVICE_EVIDENCE_MISSING -> stringResource(R.string.guidance_device_evidence_missing)
+                                        else -> null
+                                    }
+                                    if (body != null) {
+                                        Text(
+                                            text = body,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                                        )
+                                    }
+                                }
+                                if (GuidanceKind.WIFI_OFF in guidanceItems || GuidanceKind.LOCATION_OFF in guidanceItems) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (GuidanceKind.WIFI_OFF in guidanceItems) {
+                                            TextButton(onClick = { context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }) {
+                                                Text(stringResource(R.string.enable_wifi))
+                                            }
+                                        }
+                                        if (GuidanceKind.LOCATION_OFF in guidanceItems) {
+                                            TextButton(onClick = { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }) {
+                                                Text(stringResource(R.string.open_location_settings))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     ExpandableCard(
                         title = "📱 Device & Android OS",
                         subtitle = "${state.manufacturer} ${state.model} (Android ${state.osVersion})",
