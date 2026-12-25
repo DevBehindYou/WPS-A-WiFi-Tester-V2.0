@@ -12,3 +12,12 @@
 *.otf      binary
 *.jks      binary
 *.keystore binary
+
+# Pin generated offline OUI dataset, metadata, notices, license texts, and generator to LF
+# so SHA-256 checksums match identically across Windows (core.autocrlf=true) and Linux checkouts.
+app/src/main/assets/oui-prefixes.tsv text eol=lf
+app/src/main/assets/oui-metadata.json text eol=lf
+app/src/main/assets/oui-NOTICE.txt text eol=lf
+app/src/main/assets/oui-GPL-2.0.txt text eol=lf
+app/src/main/assets/oui-GPL-3.0.txt text eol=lf
+scripts/update-oui.py text eol=lf

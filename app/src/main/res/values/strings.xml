@@ -104,6 +104,8 @@
     <string name="label_session_outcome">Session outcome</string>
     <string name="wps_session_outcome_unavailable">Unavailable (not run)</string>
     <string name="action_preview_summary">Preview private summary</string>
+    <string name="label_likely_manufacturer">Likely manufacturer</string>
+    <string name="manufacturer_locally_administered">Unknown (locally administered)</string>
 
     <!-- Connection Progress Screen -->
     <string name="wps_connection">WPS Connection</string>
