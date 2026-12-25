@@ -12,6 +12,9 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.platform.app.InstrumentationRegistry
 import com.wpsa.tester.ui.components.AccessPointDetailsDialog
 import com.wpsa.tester.ui.screens.NetworkCard
+import com.wpsa.tester.wifi.ConnectionSecurityState
+import com.wpsa.tester.wifi.ConnectionSnapshot
+import com.wpsa.tester.wifi.WIFI_SECURITY_PSK
 import com.wpsa.tester.wifi.WifiNetwork
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -20,19 +23,29 @@ import org.junit.Test
 class AccessPointDetailsDialogTest {
     @get:Rule val ui = createComposeRule()
 
-    @Test fun opensShowsCachedMetadataAndClosesWithoutTriggeringCardAction() {
+    @Test fun opensShowsCachedMetadataAndSecurityComparisonAndClosesCleanly() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val network = WifiNetwork(
             ssid = "SyntheticAP",
-            bssid = "02:00:00:00:00:55",
-            capabilities = "[WPA2-PSK-CCMP][ESS]",
+            bssid = "AA:BB:CC:DD:EE:55",
+            capabilities = "[WPA2-PSK-CCMP][RSN-SAE-CCMP][ESS]",
             rssi = -60,
             frequency = 2413,
             isWpsAvailable = false,
             seenAtMs = 0L,
             channelWidth = ScanResult.CHANNEL_WIDTH_20MHZ
         )
+        var connection by mutableStateOf(
+            ConnectionSnapshot(
+                state = ConnectionSecurityState.Connected(
+                    bssid = "aa:bb:cc:dd:ee:55",
+                    securityType = WIFI_SECURITY_PSK
+                ),
+                checkedAtMs = 0L
+            )
+        )
         var cardClicks = 0
+        var refreshClicks = 0
         var showDetails by mutableStateOf(false)
         val staleLabel = "Scan declined or throttled. Showing cached results."
 
@@ -47,6 +60,17 @@ class AccessPointDetailsDialogTest {
                     network = network,
                     fresh = false,
                     statusMessage = staleLabel,
+                    connection = connection,
+                    onRefreshConnection = {
+                        refreshClicks += 1
+                        connection = ConnectionSnapshot(
+                            state = ConnectionSecurityState.Connected(
+                                bssid = "aa:bb:cc:dd:ee:99",
+                                securityType = WIFI_SECURITY_PSK
+                            ),
+                            checkedAtMs = 0L
+                        )
+                    },
                     onDismiss = { showDetails = false }
                 )
             }
@@ -61,7 +85,19 @@ class AccessPointDetailsDialogTest {
         ui.onNodeWithText("20 MHz").performScrollTo().assertIsDisplayed()
         ui.onNodeWithText(context.getString(R.string.signal_strength_format, -60, "Good")).performScrollTo().assertIsDisplayed()
         ui.onNodeWithText(unknown).performScrollTo().assertIsDisplayed()
-        ui.runOnIdle { assertEquals(0, cardClicks) }
+        ui.onNodeWithText(context.getString(R.string.label_advertised_security)).performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("WPA3 / WPA2").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText(context.getString(R.string.label_connected_security)).performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("PSK").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText(context.getString(R.string.connected_security_not_checked)).performScrollTo().assertIsDisplayed()
+
+        ui.onNodeWithText(context.getString(R.string.action_refresh_connection)).performClick()
+        ui.onNodeWithText(context.getString(R.string.connected_security_different_ap)).performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("PSK").assertDoesNotExist()
+        ui.runOnIdle {
+            assertEquals(1, refreshClicks)
+            assertEquals(0, cardClicks)
+        }
 
         ui.onNodeWithText(context.getString(R.string.close)).performClick()
         ui.onNodeWithText(context.getString(R.string.cached_result_heading)).assertDoesNotExist()

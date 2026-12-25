@@ -8,7 +8,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.*
+import com.wpsa.tester.wifi.ConnectionSecurityState
+import com.wpsa.tester.wifi.ConnectionSnapshot
 import com.wpsa.tester.wifi.ConnectivityVerifier
+import com.wpsa.tester.wifi.WifiConnectionReader
 import com.wpsa.tester.wps.WpaSupplicantDetector
 import com.wpsa.tester.wps.WpsCapabilities
 import com.wpsa.tester.core.logging.AppLogger
@@ -29,7 +32,8 @@ private const val NOT_SEEN_IN_LATEST_SCAN = "Not seen in the latest scan. Showin
 data class AccessPointDetailsState(
     val network: WifiNetwork,
     val fresh: Boolean,
-    val statusMessage: String?
+    val statusMessage: String?,
+    val connection: ConnectionSnapshot = ConnectionSnapshot(ConnectionSecurityState.UnavailableOrRedacted)
 )
 
 data class ScannerUiState(
@@ -64,6 +68,7 @@ class ScannerViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val detector: WpaSupplicantDetector,
     private val verifier: ConnectivityVerifier,
+    private val connectionReader: WifiConnectionReader,
     private val logger: AppLogger
 ) : ViewModel() {
 
@@ -152,7 +157,7 @@ class ScannerViewModel @Inject constructor(
         current ?: return null
         val updated = networks.firstOrNull { it.bssid == current.network.bssid }
         return if (updated != null) {
-            AccessPointDetailsState(
+            current.copy(
                 network = updated,
                 fresh = fresh,
                 statusMessage = message
@@ -179,22 +184,34 @@ class ScannerViewModel @Inject constructor(
     }
 
     fun openDetails(network: WifiNetwork) {
+        val connection = connectionReader.observe()
         _uiState.update { state ->
             val current = state.networks.firstOrNull { it.bssid == network.bssid }
             val details = if (current != null) {
                 AccessPointDetailsState(
                     network = current,
                     fresh = state.fresh,
-                    statusMessage = state.statusMessage
+                    statusMessage = state.statusMessage,
+                    connection = connection
                 )
             } else {
                 AccessPointDetailsState(
                     network = network,
                     fresh = false,
-                    statusMessage = NOT_SEEN_IN_LATEST_SCAN
+                    statusMessage = NOT_SEEN_IN_LATEST_SCAN,
+                    connection = connection
                 )
             }
             state.copy(selectedDetails = details)
+        }
+    }
+
+    fun refreshDetailsConnection() {
+        if (_uiState.value.selectedDetails == null) return
+        val snapshot = connectionReader.observe()
+        _uiState.update { state ->
+            val current = state.selectedDetails ?: return@update state
+            state.copy(selectedDetails = current.copy(connection = snapshot))
         }
     }
 

@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -19,8 +20,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wpsa.tester.R
 import com.wpsa.tester.ui.theme.MonospaceSmall
+import com.wpsa.tester.wifi.ConnectedSecurityComparison
+import com.wpsa.tester.wifi.ConnectionSnapshot
 import com.wpsa.tester.wifi.WifiNetwork
 import com.wpsa.tester.wifi.channelWidthLabel
+import com.wpsa.tester.wifi.compareConnectionSecurity
 import com.wpsa.tester.wifi.formatObservationTime
 import com.wpsa.tester.wifi.isValidRssi
 import com.wpsa.tester.wifi.resolveObservationStatus
@@ -30,6 +34,8 @@ fun AccessPointDetailsDialog(
     network: WifiNetwork,
     fresh: Boolean,
     statusMessage: String?,
+    connection: ConnectionSnapshot,
+    onRefreshConnection: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val unknown = stringResource(R.string.unknown)
@@ -60,6 +66,30 @@ fun AccessPointDetailsDialog(
         stringResource(R.string.fresh_scan_result)
     } else {
         stringResource(R.string.cached_or_unverified_result)
+    }
+
+    val advertisedSecurityText = network.security.ifBlank { unknown }
+    val connectedComparison = remember(network.bssid, connection.state) {
+        compareConnectionSecurity(network.bssid, connection.state)
+    }
+    val connectedSecurityText = when (connectedComparison) {
+        is ConnectedSecurityComparison.Matched -> connectedComparison.securityLabel
+        ConnectedSecurityComparison.DifferentAccessPoint ->
+            stringResource(R.string.connected_security_different_ap)
+        ConnectedSecurityComparison.Disconnected ->
+            stringResource(R.string.connected_security_disconnected)
+        ConnectedSecurityComparison.UnsupportedApi ->
+            stringResource(R.string.connected_security_unsupported_api)
+        ConnectedSecurityComparison.UnavailableOrRedacted ->
+            stringResource(R.string.connected_security_unavailable)
+    }
+    val checkedAtText = remember(connection.checkedAtMs, unknown) {
+        formatObservationTime(connection.checkedAtMs)
+    }
+    val checkedCaption = if (checkedAtText != null) {
+        stringResource(R.string.connected_security_checked_format, checkedAtText)
+    } else {
+        stringResource(R.string.connected_security_not_checked)
     }
 
     AlertDialog(
@@ -143,12 +173,34 @@ fun AccessPointDetailsDialog(
                 DetailRow(label = stringResource(R.string.label_signal), value = signalText)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 DetailRow(label = stringResource(R.string.label_last_observation), value = observedText)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                DetailRow(
+                    label = stringResource(R.string.label_advertised_security),
+                    value = advertisedSecurityText
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                DetailRow(
+                    label = stringResource(R.string.label_connected_security),
+                    value = connectedSecurityText,
+                    supportingText = checkedCaption
+                )
 
                 Text(
                     text = stringResource(R.string.ap_details_read_only_note),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onRefreshConnection) {
+                Icon(
+                    Icons.Default.Refresh,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.action_refresh_connection))
             }
         },
         confirmButton = {
@@ -160,23 +212,36 @@ fun AccessPointDetailsDialog(
 }
 
 @Composable
-private fun DetailRow(label: String, value: String) {
+private fun DetailRow(
+    label: String,
+    value: String,
+    supportingText: String? = null
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Column(modifier = Modifier.weight(0.95f)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (supportingText != null) {
+                Text(
+                    text = supportingText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
         Text(
             text = value,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.End,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1.05f)
         )
     }
 }
