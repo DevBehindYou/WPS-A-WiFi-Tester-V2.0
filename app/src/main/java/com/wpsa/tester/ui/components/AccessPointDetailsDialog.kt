@@ -47,14 +47,16 @@ fun AccessPointDetailsDialog(
     connection: ConnectionSnapshot,
     deviceEvidence: WpsDeviceEvidence = WpsDeviceEvidence(),
     onRefreshConnection: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onCopySummary: ((String) -> Unit)? = null
 ) {
     val unknown = stringResource(R.string.unknown)
     var previewReport by remember { mutableStateOf<String?>(null) }
     previewReport?.let { reportSnapshot ->
         ReportPreview(
             report = reportSnapshot,
-            onDismiss = { previewReport = null }
+            onDismiss = { previewReport = null },
+            onCopy = onCopySummary
         )
     }
     val bandText = remember(network.frequency, unknown) {

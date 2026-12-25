@@ -1,8 +1,5 @@
 package com.wpsa.tester
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.net.wifi.ScanResult
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,10 +28,9 @@ import org.junit.Test
 class PrivateDiagnosticSummaryUiTest {
     @get:Rule val ui = createComposeRule()
 
-    @Test fun previewCopiesExactSnapshotAndCancelOrDismissLeavesClipboardUntouched() {
+    @Test fun previewCopiesExactSnapshotAndCancelOrDismissProducesNoWrites() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val sentinel = "sentinel-before-preview"
+        val copiedTexts = mutableListOf<String>()
 
         val syntheticSsid = "SyntheticSecretSSID"
         val syntheticBssid = "AA:BB:CC:DD:EE:55"
@@ -100,83 +96,72 @@ class PrivateDiagnosticSummaryUiTest {
         var statusMessage by mutableStateOf<String?>(syntheticStatus)
         var connection by mutableStateOf(initialConnection)
 
-        try {
-            ui.runOnUiThread {
-                clipboard.setPrimaryClip(ClipData.newPlainText("sentinel", sentinel))
-            }
+        ui.setContent {
+            AccessPointDetailsDialog(
+                network = network,
+                fresh = false,
+                statusMessage = statusMessage,
+                connection = connection,
+                deviceEvidence = initialEvidence,
+                onRefreshConnection = {},
+                onDismiss = {},
+                onCopySummary = { copiedTexts.add(it) }
+            )
+        }
 
-            ui.setContent {
-                AccessPointDetailsDialog(
-                    network = network,
-                    fresh = false,
-                    statusMessage = statusMessage,
-                    connection = connection,
-                    deviceEvidence = initialEvidence,
-                    onRefreshConnection = {},
-                    onDismiss = {}
-                )
-            }
+        // 1. Open preview, mutate underlying state while open, verify preview stays frozen, then Cancel.
+        ui.onNodeWithText(context.getString(R.string.action_preview_summary)).performScrollTo().performClick()
+        ui.onNodeWithText("Review before copying").assertIsDisplayed()
+        ui.onNodeWithText(expectedInitialSnapshot).assertIsDisplayed()
 
-            // 1. Open preview, mutate underlying state while open, verify preview stays frozen, then Cancel.
-            ui.onNodeWithText(context.getString(R.string.action_preview_summary)).performScrollTo().performClick()
-            ui.onNodeWithText("Review before copying").assertIsDisplayed()
-            ui.onNodeWithText(expectedInitialSnapshot).assertIsDisplayed()
+        ui.runOnIdle {
+            network = updatedNetwork
+            statusMessage = "Scan complete."
+            connection = updatedConnection
+        }
 
-            ui.runOnIdle {
-                network = updatedNetwork
-                statusMessage = "Scan complete."
-                connection = updatedConnection
-            }
+        ui.onNodeWithText(expectedInitialSnapshot).assertIsDisplayed()
+        ui.onNodeWithText(context.getString(R.string.cancel)).performClick()
+        ui.onNodeWithText("Review before copying").assertDoesNotExist()
+        ui.runOnIdle {
+            assertEquals(emptyList<String>(), copiedTexts)
+        }
 
-            ui.onNodeWithText(expectedInitialSnapshot).assertIsDisplayed()
-            ui.onNodeWithText(context.getString(R.string.cancel)).performClick()
-            ui.onNodeWithText("Review before copying").assertDoesNotExist()
-            ui.runOnIdle {
-                val afterCancel = clipboard.primaryClip?.getItemAt(0)?.text?.toString()
-                assertEquals(sentinel, afterCancel)
-            }
+        // 2. Re-open preview (now uses updated observation), dismiss via Back, verify zero writes.
+        ui.onNodeWithText(context.getString(R.string.action_preview_summary)).performScrollTo().performClick()
+        ui.onNodeWithText("Review before copying").assertIsDisplayed()
+        ui.onNodeWithText(expectedUpdatedSnapshot).assertIsDisplayed()
+        Espresso.pressBack()
+        ui.waitForIdle()
+        ui.onNodeWithText("Review before copying").assertDoesNotExist()
+        ui.runOnIdle {
+            assertEquals(emptyList<String>(), copiedTexts)
+        }
 
-            // 2. Re-open preview (now uses updated observation), dismiss via Back, verify clipboard untouched.
-            ui.onNodeWithText(context.getString(R.string.action_preview_summary)).performScrollTo().performClick()
-            ui.onNodeWithText("Review before copying").assertIsDisplayed()
-            ui.onNodeWithText(expectedUpdatedSnapshot).assertIsDisplayed()
-            Espresso.pressBack()
-            ui.waitForIdle()
-            ui.onNodeWithText("Review before copying").assertDoesNotExist()
-            ui.runOnIdle {
-                val afterDismiss = clipboard.primaryClip?.getItemAt(0)?.text?.toString()
-                assertEquals(sentinel, afterDismiss)
-            }
+        // 3. Re-open preview, mutate state again while open, tap Copy, verify exact frozen preview text is passed.
+        ui.onNodeWithText(context.getString(R.string.action_preview_summary)).performScrollTo().performClick()
+        ui.onNodeWithText(expectedUpdatedSnapshot).assertIsDisplayed()
+        ui.runOnIdle {
+            network = initialNetwork.copy(rssi = -79, frequency = 2437, isWpsAvailable = false)
+        }
+        ui.onNodeWithText(expectedUpdatedSnapshot).assertIsDisplayed()
+        ui.onNodeWithText(context.getString(R.string.action_copy)).performClick()
+        ui.onNodeWithText("Review before copying").assertDoesNotExist()
 
-            // 3. Re-open preview, mutate state again while open, tap Copy, verify exact frozen preview text is copied.
-            ui.onNodeWithText(context.getString(R.string.action_preview_summary)).performScrollTo().performClick()
-            ui.onNodeWithText(expectedUpdatedSnapshot).assertIsDisplayed()
-            ui.runOnIdle {
-                network = initialNetwork.copy(rssi = -79, frequency = 2437, isWpsAvailable = false)
-            }
-            ui.onNodeWithText(expectedUpdatedSnapshot).assertIsDisplayed()
-            ui.onNodeWithText(context.getString(R.string.action_copy)).performClick()
-            ui.onNodeWithText("Review before copying").assertDoesNotExist()
-
-            ui.runOnIdle {
-                val copied = clipboard.primaryClip?.getItemAt(0)?.text?.toString()
-                assertEquals(expectedUpdatedSnapshot, copied)
-                listOf(
-                    syntheticSsid,
-                    syntheticBssid,
-                    syntheticIp,
-                    syntheticCredential,
-                    syntheticPin,
-                    syntheticLog,
-                    "wpa_supplicant",
-                    "-79 dBm"
-                ).forEach { forbidden ->
-                    assertFalse("Clipboard leaked $forbidden", copied.orEmpty().contains(forbidden, ignoreCase = true))
-                }
-            }
-        } finally {
-            ui.runOnUiThread {
-                clipboard.setPrimaryClip(ClipData.newPlainText("", ""))
+        ui.runOnIdle {
+            assertEquals(listOf(expectedUpdatedSnapshot), copiedTexts)
+            val copied = copiedTexts.single()
+            listOf(
+                syntheticSsid,
+                syntheticBssid,
+                syntheticIp,
+                syntheticCredential,
+                syntheticPin,
+                syntheticLog,
+                "wpa_supplicant",
+                "-79 dBm"
+            ).forEach { forbidden ->
+                assertFalse("Copied text leaked $forbidden", copied.contains(forbidden, ignoreCase = true))
             }
         }
     }

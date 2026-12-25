@@ -13,7 +13,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 
 @Composable
-fun ReportPreview(report: String, onDismiss: () -> Unit) {
+fun ReportPreview(
+    report: String,
+    onCopy: ((String) -> Unit)? = null,
+    onDismiss: () -> Unit
+) {
     val context = LocalContext.current
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -21,11 +25,19 @@ fun ReportPreview(report: String, onDismiss: () -> Unit) {
         text = { Text(report, Modifier.verticalScroll(rememberScrollState())) },
         confirmButton = {
             TextButton(onClick = {
-                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("WPS/A Tester", report))
+                if (onCopy != null) {
+                    onCopy(report)
+                } else {
+                    copyReportToClipboard(context, report)
+                }
                 onDismiss()
             }) { Text(stringResource(R.string.action_copy)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
     )
+}
+
+private fun copyReportToClipboard(context: Context, report: String) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(ClipData.newPlainText("WPS/A Tester", report))
 }
