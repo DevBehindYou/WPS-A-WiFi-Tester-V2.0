@@ -100,5 +100,28 @@ class OuiManufacturerLookupTest {
         assertEquals(ManufacturerLookupResult.Unknown, table.lookup("00:00:00:00:00:00"))
         assertEquals(ManufacturerLookupResult.Unknown, table.lookup("02:00:00:00:00:00"))
         assertEquals(ManufacturerLookupResult.LocallyAdministered, table.lookup("02:60:8C:11:22:33"))
+
+        // Verify LF line endings, metadata SHA-256 parity, and packaged license/notice files.
+        val assetBytes = asset.readBytes()
+        assertFalse("oui-prefixes.tsv must use LF line endings", assetBytes.contains('\r'.code.toByte()))
+        val metadataFile = File("src/main/assets/oui-metadata.json")
+        assertTrue("Expected oui-metadata.json", metadataFile.exists())
+        val metadataBytes = metadataFile.readBytes()
+        assertFalse("oui-metadata.json must use LF line endings", metadataBytes.contains('\r'.code.toByte()))
+        val metadataText = metadataBytes.toString(Charsets.UTF_8)
+        val expectedSha = Regex("\"outputSha256\"\\s*:\\s*\"([0-9a-f]{64})\"")
+            .find(metadataText)?.groupValues?.get(1)
+            ?: throw AssertionError("outputSha256 missing from oui-metadata.json")
+        val actualSha = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(assetBytes)
+            .joinToString("") { "%02x".format(it) }
+        assertEquals("oui-prefixes.tsv SHA-256 must match oui-metadata.json", expectedSha, actualSha)
+        assertTrue(metadataText.contains("uncompressed manuf bytes"))
+
+        listOf("oui-NOTICE.txt", "oui-GPL-2.0.txt", "oui-GPL-3.0.txt").forEach { name ->
+            val file = File("src/main/assets/$name")
+            assertTrue("Expected packaged notice/license $name", file.exists() && file.length() > 500)
+            assertFalse("$name must use LF line endings", file.readBytes().contains('\r'.code.toByte()))
+        }
     }
 }
