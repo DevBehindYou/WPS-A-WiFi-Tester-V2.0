@@ -63,6 +63,16 @@ data class ChannelOverlapState(
     val capturedAtMs: Long
 )
 
+data class MultiBandComparisonState(
+    val networks: List<WifiNetwork>,
+    val duplicateCounts: Map<String, Int>,
+    val fresh: Boolean,
+    val statusMessage: String?,
+    val capturedAtMs: Long,
+    val firstRowNumber: Int? = null,
+    val secondRowNumber: Int? = null
+)
+
 data class ScannerUiState(
     val isScanning: Boolean = false,
     val networks: List<WifiNetwork> = emptyList(),
@@ -76,6 +86,7 @@ data class ScannerUiState(
     val selectedNetworkForSheet: WifiNetwork? = null,
     val selectedDetails: AccessPointDetailsState? = null,
     val selectedOverlap: ChannelOverlapState? = null,
+    val selectedMultiBand: MultiBandComparisonState? = null,
     val scanBaseline: ScanBaseline? = null,
     val baselineMissingInLatestScan: Boolean = false,
     val baselineSaveIssue: BaselineSaveIssue? = null,
@@ -152,6 +163,7 @@ class ScannerViewModel @Inject constructor(
                 selectedNetworkForSheet = null,
                 selectedDetails = null,
                 selectedOverlap = null,
+                selectedMultiBand = null,
                 scanBaseline = if (hasPermission) it.scanBaseline else null,
                 baselineMissingInLatestScan = if (hasPermission) it.baselineMissingInLatestScan else false,
                 baselineSaveIssue = if (hasPermission) it.baselineSaveIssue else null,
@@ -220,6 +232,7 @@ class ScannerViewModel @Inject constructor(
                         )
                     },
                     selectedOverlap = if (scan.needsPermission) null else it.selectedOverlap,
+                    selectedMultiBand = if (scan.needsPermission) null else it.selectedMultiBand,
                     scanBaseline = nextBaseline,
                     baselineMissingInLatestScan = baselineMissing,
                     baselineSaveIssue = if (scan.needsPermission) null else it.baselineSaveIssue,
@@ -484,6 +497,46 @@ class ScannerViewModel @Inject constructor(
 
     fun dismissChannelOverlap() {
         _uiState.update { it.copy(selectedOverlap = null) }
+    }
+
+    fun openMultiBandComparison() {
+        val capturedAtMs = elapsedRealtimeProvider()
+        _uiState.update { state ->
+            state.copy(
+                selectedMultiBand = MultiBandComparisonState(
+                    networks = state.networks,
+                    duplicateCounts = state.scanDuplicateCounts,
+                    fresh = state.fresh,
+                    statusMessage = state.statusMessage,
+                    capturedAtMs = capturedAtMs
+                )
+            )
+        }
+    }
+
+    fun selectMultiBandFirst(rowNumber: Int?) {
+        _uiState.update { state ->
+            val current = state.selectedMultiBand ?: return@update state
+            state.copy(selectedMultiBand = current.copy(firstRowNumber = rowNumber))
+        }
+    }
+
+    fun selectMultiBandSecond(rowNumber: Int?) {
+        _uiState.update { state ->
+            val current = state.selectedMultiBand ?: return@update state
+            state.copy(selectedMultiBand = current.copy(secondRowNumber = rowNumber))
+        }
+    }
+
+    fun resetMultiBandSelection() {
+        _uiState.update { state ->
+            val current = state.selectedMultiBand ?: return@update state
+            state.copy(selectedMultiBand = current.copy(firstRowNumber = null, secondRowNumber = null))
+        }
+    }
+
+    fun dismissMultiBandComparison() {
+        _uiState.update { it.copy(selectedMultiBand = null) }
     }
 
     fun openPinDialog(network: WifiNetwork) {

@@ -197,6 +197,33 @@
     <string name="history_missing_banner_body_tracking">The tracked access point was not seen in the latest scan. Stop or clear history without reopening it.</string>
     <string name="history_missing_banner_body_stopped">Tracking is stopped and the access point was not seen in the latest scan. Clear history when finished.</string>
     <string name="history_fluctuation_note">Signal strength fluctuates naturally between scans. A missing gap means the access point was absent, not weak; a pause marks when tracking was stopped.</string>
+    <string name="action_compare_bands">Compare bands</string>
+    <string name="action_reset_selection">Reset</string>
+    <string name="multiband_title">Multi-band comparison</string>
+    <string name="multiband_disclaimer">Matching network names can belong to different equipment. Explicitly select two distinct access points on different known bands; pairing is never inferred from name.</string>
+    <string name="multiband_empty_state">No scan results in memory yet. Run a scan from Networks to compare bands.</string>
+    <string name="multiband_slot_a">Access point A</string>
+    <string name="multiband_slot_b">Access point B</string>
+    <string name="multiband_candidate_meta">#%1$d · %2$s · Ch %3$s · %4$s</string>
+    <string name="multiband_candidate_accessibility">%1$s, row %2$d, %3$s, %4$s, channel %5$s, %6$s</string>
+    <string name="multiband_column_header">#%1$d (%2$s)</string>
+    <string name="multiband_result_heading">Comparison</string>
+    <string name="multiband_same_name_notice">These entries share the same network name, but matching names do not confirm they are the same physical router.</string>
+    <string name="multiband_label_frequency">Frequency</string>
+    <string name="multiband_label_observation_age">Observation age</string>
+    <string name="multiband_age_and_freshness">%1$s (%2$s)</string>
+    <string name="multiband_different_badge">Different</string>
+    <string name="multiband_value_with_header">%1$s: %2$s</string>
+    <string name="multiband_row_accessibility_different">%1$s, %2$s: %3$s, %4$s: %5$s, %6$s</string>
+    <string name="multiband_row_accessibility_same">%1$s, %2$s: %3$s, %4$s: %5$s</string>
+    <string name="multiband_read_only_note">Local, read-only snapshot. Differences are highlighted only when both values are known. No extra scans, root calls, logs, or exports.</string>
+    <string name="multiband_issue_insufficient">At least two access points are required to compare bands.</string>
+    <string name="multiband_issue_select_two">Select one access point in A and a different one in B.</string>
+    <string name="multiband_issue_same_ap">Select two distinct access points, not the same BSSID twice.</string>
+    <string name="multiband_issue_ambiguous">Cannot compare: one or both entries have a missing, invalid, or redacted BSSID.</string>
+    <string name="multiband_issue_duplicate">Cannot compare: duplicate scan entries share one of the selected BSSIDs.</string>
+    <string name="multiband_issue_unknown_band">Cannot compare: one or both entries are outside 2.4, 5, and 6 GHz.</string>
+    <string name="multiband_issue_same_band">Select access points on two different known bands (2.4, 5, or 6 GHz).</string>
 
     <!-- Connection Progress Screen -->
     <string name="wps_connection">WPS Connection</string>
