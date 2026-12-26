@@ -830,4 +830,250 @@ class ScannerViewModelTest {
         assertNull(viewModel.uiState.value.selectedOverlap)
         assertTrue(viewModel.uiState.value.networks.isEmpty())
     }
+
+    @Test fun signalHistoryTracksExistingScansSurvivesReopenClearsOnTargetChangeAndPermissionLoss() = runTest(testDispatcher) {
+        var nowMs = 10_000L
+        viewModel.elapsedRealtimeProvider = { nowMs }
+        `when`(wifiScanner.permitted()).thenReturn(true)
+        `when`(wifiScanner.blocker()).thenReturn(null)
+
+        val apA = WifiNetwork(
+            ssid = "SharedName",
+            bssid = "AA:BB:CC:DD:EE:81",
+            capabilities = "[WPA2-PSK-CCMP][ESS]",
+            rssi = -60,
+            frequency = 2437,
+            isWpsAvailable = false,
+            seenAtMs = 9_000L,
+            channelWidth = android.net.wifi.ScanResult.CHANNEL_WIDTH_20MHZ
+        )
+        val apASameNameImpostor = apA.copy(bssid = "AA:BB:CC:DD:EE:82", rssi = -42, seenAtMs = 19_000L)
+        val apAWeak = apA.copy(bssid = "aa:bb:cc:dd:ee:81", rssi = -96, seenAtMs = 29_000L)
+
+        `when`(wifiScanner.scan()).thenReturn(ScanSnapshot(listOf(apA), "Scan complete.", fresh = true))
+        viewModel.scanNetworks()
+        runCurrent()
+
+        viewModel.openDetails(apA)
+        runCurrent()
+        // Starting history checks permission only — no scan or root calls.
+        org.mockito.Mockito.clearInvocations(wifiScanner, rootManager)
+        viewModel.startSignalHistory()
+        org.mockito.Mockito.verify(wifiScanner).permitted()
+        org.mockito.Mockito.verifyNoMoreInteractions(wifiScanner)
+        org.mockito.Mockito.verifyNoInteractions(rootManager)
+        assertEquals("aa:bb:cc:dd:ee:81", viewModel.uiState.value.signalHistory?.normalizedBssid)
+        assertEquals(1, viewModel.uiState.value.signalHistory?.readings?.size)
+
+        // Closing Details preserves tracking.
+        viewModel.dismissDetails()
+        assertNotNull(viewModel.uiState.value.signalHistory)
+
+        // Fresh scan with only same-name different BSSID records a Missing gap (not the impostor's RSSI).
+        nowMs = 20_000L
+        `when`(wifiScanner.scan()).thenReturn(ScanSnapshot(listOf(apASameNameImpostor), "Scan complete.", fresh = true))
+        viewModel.scanNetworks()
+        runCurrent()
+        assertEquals(1, viewModel.uiState.value.signalHistory?.readings?.size)
+        assertEquals(listOf(20_000L), viewModel.uiState.value.signalHistory?.missingTimestampsMs)
+
+        // Fresh scan with weak mixed-case reading records it distinctly from Missing.
+        nowMs = 30_000L
+        `when`(wifiScanner.scan()).thenReturn(ScanSnapshot(listOf(apAWeak), "Scan complete.", fresh = true))
+        viewModel.scanNetworks()
+        runCurrent()
+        assertEquals(2, viewModel.uiState.value.signalHistory?.readings?.size)
+        assertEquals(-96, viewModel.uiState.value.signalHistory?.readings?.last()?.rssiDbm)
+
+        // Reopening AP A shows preserved history; peeking at same-name AP B does not clear AP A.
+        viewModel.openDetails(apAWeak)
+        runCurrent()
+        assertEquals(2, viewModel.uiState.value.signalHistory?.readings?.size)
+        viewModel.openDetails(apASameNameImpostor)
+        runCurrent()
+        assertEquals("aa:bb:cc:dd:ee:81", viewModel.uiState.value.signalHistory?.normalizedBssid)
+
+        // Starting history on AP B (absent in latest scan at 30_000 ms) clears AP A and records no stale reading.
+        viewModel.startSignalHistory()
+        assertEquals("aa:bb:cc:dd:ee:82", viewModel.uiState.value.signalHistory?.normalizedBssid)
+        assertEquals(0, viewModel.uiState.value.signalHistory?.readings?.size)
+        assertEquals(com.wpsa.tester.wifi.SignalHistoryEvent.CACHED, viewModel.uiState.value.signalHistory?.lastEvent)
+
+        // Fresh scan containing AP B records AP B's first reading.
+        nowMs = 35_000L
+        `when`(wifiScanner.scan()).thenReturn(
+            ScanSnapshot(listOf(apASameNameImpostor.copy(rssi = -52, seenAtMs = 34_000L)), "Scan complete.", fresh = true)
+        )
+        viewModel.scanNetworks()
+        runCurrent()
+        assertEquals(1, viewModel.uiState.value.signalHistory?.readings?.size)
+        assertEquals(-52, viewModel.uiState.value.signalHistory?.readings?.last()?.rssiDbm)
+
+        // Stop freezes history across subsequent scans; Clear wipes it.
+        viewModel.stopSignalHistory()
+        nowMs = 40_000L
+        `when`(wifiScanner.scan()).thenReturn(
+            ScanSnapshot(listOf(apASameNameImpostor.copy(rssi = -50, seenAtMs = 39_000L)), "Scan complete.", fresh = true)
+        )
+        viewModel.scanNetworks()
+        runCurrent()
+        assertEquals(1, viewModel.uiState.value.signalHistory?.readings?.size)
+
+        // Permission loss on resume clears signal history.
+        `when`(wifiScanner.permitted()).thenReturn(false)
+        `when`(wifiScanner.blocker()).thenReturn("Allow precise location in App settings to scan for Wi-Fi.")
+        viewModel.onResume()
+        assertNull(viewModel.uiState.value.signalHistory)
+
+        // Re-grant -> start -> in-flight needsPermission clears signal history.
+        `when`(wifiScanner.permitted()).thenReturn(true)
+        `when`(wifiScanner.blocker()).thenReturn(null)
+        nowMs = 50_000L
+        `when`(wifiScanner.scan()).thenReturn(ScanSnapshot(listOf(apA.copy(seenAtMs = 49_000L)), "Scan complete.", fresh = true))
+        viewModel.scanNetworks()
+        runCurrent()
+        viewModel.openDetails(apA.copy(seenAtMs = 49_000L))
+        runCurrent()
+        viewModel.startSignalHistory()
+        assertNotNull(viewModel.uiState.value.signalHistory)
+
+        `when`(wifiScanner.scan()).thenReturn(
+            ScanSnapshot(emptyList(), "Permission denied.", fresh = false, needsPermission = true)
+        )
+        viewModel.scanNetworks()
+        runCurrent()
+        assertNull(viewModel.uiState.value.signalHistory)
+        assertNull(viewModel.uiState.value.selectedDetails)
+        assertFalse(viewModel.uiState.value.historyTargetMissingInLatestScan)
+
+        // Verify logs never contain RSSI/history/dBm data.
+        val allLogs = logger.logs.value.joinToString("\n") { "${it.component}:${it.operation}:${it.result}" }
+        listOf("dBm", "rssi", "history", "-96", "aa:bb:cc:dd:ee").forEach { forbidden ->
+            assertFalse("Logger leaked '$forbidden': $allLogs", allLogs.contains(forbidden, ignoreCase = true))
+        }
+    }
+
+    @Test fun missingTrackedApBannerControlsNeedsPermissionGuardAndResumePauseFlow() = runTest(testDispatcher) {
+        var nowMs = 10_000L
+        viewModel.elapsedRealtimeProvider = { nowMs }
+        `when`(wifiScanner.permitted()).thenReturn(true)
+        `when`(wifiScanner.blocker()).thenReturn(null)
+
+        val apA = WifiNetwork(
+            ssid = "TrackedNet",
+            bssid = "AA:BB:CC:DD:EE:61",
+            capabilities = "[WPA2-PSK-CCMP][ESS]",
+            rssi = -60,
+            frequency = 2437,
+            isWpsAvailable = false,
+            seenAtMs = 10_000L,
+            channelWidth = android.net.wifi.ScanResult.CHANNEL_WIDTH_20MHZ
+        )
+        val apB = apA.copy(ssid = "OtherNet", bssid = "AA:BB:CC:DD:EE:62", rssi = -55, seenAtMs = 15_000L)
+
+        // 1. Start at 10 s -> records initial reading immediately.
+        `when`(wifiScanner.scan()).thenReturn(ScanSnapshot(listOf(apA), "Scan complete.", fresh = true))
+        viewModel.scanNetworks()
+        runCurrent()
+        viewModel.openDetails(apA)
+        runCurrent()
+        viewModel.startSignalHistory()
+        assertEquals(1, viewModel.uiState.value.signalHistory?.readings?.size)
+        assertFalse(viewModel.uiState.value.historyTargetMissingInLatestScan)
+        viewModel.dismissDetails()
+
+        // 2. Empty scan marks target missing so Stop/Clear stay reachable from Networks.
+        nowMs = 12_000L
+        `when`(wifiScanner.scan()).thenReturn(ScanSnapshot(emptyList(), "Scan complete.", fresh = true))
+        viewModel.scanNetworks()
+        runCurrent()
+        assertTrue(viewModel.uiState.value.historyTargetMissingInLatestScan)
+        assertEquals(listOf(12_000L), viewModel.uiState.value.signalHistory?.missingTimestampsMs)
+
+        // Opening another AP preserves the tracked target and missing flag.
+        nowMs = 15_000L
+        `when`(wifiScanner.scan()).thenReturn(ScanSnapshot(listOf(apB), "Scan complete.", fresh = true))
+        viewModel.scanNetworks()
+        runCurrent()
+        viewModel.openDetails(apB)
+        runCurrent()
+        assertEquals("aa:bb:cc:dd:ee:61", viewModel.uiState.value.signalHistory?.normalizedBssid)
+        assertTrue(viewModel.uiState.value.historyTargetMissingInLatestScan)
+        viewModel.dismissDetails()
+
+        // Stop freezes history (ignores subsequent scans); Clear removes it completely.
+        viewModel.stopSignalHistory()
+        assertFalse(viewModel.uiState.value.signalHistory!!.isTracking)
+        nowMs = 18_000L
+        `when`(wifiScanner.scan()).thenReturn(
+            ScanSnapshot(listOf(apA.copy(rssi = -48, seenAtMs = 18_000L)), "Scan complete.", fresh = true)
+        )
+        viewModel.scanNetworks()
+        runCurrent()
+        assertEquals(1, viewModel.uiState.value.signalHistory?.readings?.size)
+        assertFalse(viewModel.uiState.value.historyTargetMissingInLatestScan)
+        viewModel.clearSignalHistory()
+        assertNull(viewModel.uiState.value.signalHistory)
+        assertFalse(viewModel.uiState.value.historyTargetMissingInLatestScan)
+
+        // 3. Resume flow: 10 s reading -> Stop -> 20 s scan -> Resume at 21 s -> fresh 30 s reading.
+        nowMs = 10_000L
+        `when`(wifiScanner.scan()).thenReturn(ScanSnapshot(listOf(apA), "Scan complete.", fresh = true))
+        viewModel.scanNetworks()
+        runCurrent()
+        viewModel.openDetails(apA)
+        runCurrent()
+        viewModel.startSignalHistory()
+        assertEquals(1, viewModel.uiState.value.signalHistory?.readings?.size)
+        viewModel.stopSignalHistory()
+
+        nowMs = 20_000L
+        val at20 = apA.copy(rssi = -44, seenAtMs = 20_000L)
+        `when`(wifiScanner.scan()).thenReturn(ScanSnapshot(listOf(at20), "Scan complete.", fresh = true))
+        viewModel.scanNetworks()
+        runCurrent()
+        assertEquals(1, viewModel.uiState.value.signalHistory?.readings?.size)
+
+        nowMs = 21_000L
+        viewModel.startSignalHistory() // Resume on same target at 21 s; must NOT backfill 20 s reading.
+        assertEquals(1, viewModel.uiState.value.signalHistory?.readings?.size)
+        assertEquals(listOf(21_000L), viewModel.uiState.value.signalHistory?.pauseTimestampsMs)
+        assertEquals(com.wpsa.tester.wifi.SignalHistoryEvent.WAITING, viewModel.uiState.value.signalHistory?.lastEvent)
+
+        nowMs = 30_000L
+        val at30 = apA.copy(rssi = -66, seenAtMs = 30_000L)
+        `when`(wifiScanner.scan()).thenReturn(ScanSnapshot(listOf(at30), "Scan complete.", fresh = true))
+        viewModel.scanNetworks()
+        runCurrent()
+        assertEquals(listOf(10_000L, 30_000L), viewModel.uiState.value.signalHistory?.readings?.map { it.seenAtMs })
+
+        // 4. Scan returning needsPermission dismisses stale Details, clears history, and blocks stale Start.
+        `when`(wifiScanner.permitted()).thenReturn(false)
+        `when`(wifiScanner.scan()).thenReturn(
+            ScanSnapshot(emptyList(), "Permission denied.", fresh = false, needsPermission = true)
+        )
+        viewModel.scanNetworks()
+        runCurrent()
+        assertNull(viewModel.uiState.value.selectedDetails)
+        assertNull(viewModel.uiState.value.signalHistory)
+        assertTrue(viewModel.uiState.value.needsPermission)
+
+        // Stale Start callback while denied keeps everything cleared.
+        viewModel.startSignalHistory()
+        assertNull(viewModel.uiState.value.signalHistory)
+        assertNull(viewModel.uiState.value.selectedDetails)
+
+        // Permission returns and a fresh scan completes -> history stays empty until user opts in again.
+        `when`(wifiScanner.permitted()).thenReturn(true)
+        nowMs = 40_000L
+        `when`(wifiScanner.scan()).thenReturn(
+            ScanSnapshot(listOf(apA.copy(rssi = -62, seenAtMs = 40_000L)), "Scan complete.", fresh = true)
+        )
+        viewModel.scanNetworks()
+        runCurrent()
+        assertNull(viewModel.uiState.value.signalHistory)
+        // Stale Start callback without open Details still keeps history empty.
+        viewModel.startSignalHistory()
+        assertNull(viewModel.uiState.value.signalHistory)
+    }
 }

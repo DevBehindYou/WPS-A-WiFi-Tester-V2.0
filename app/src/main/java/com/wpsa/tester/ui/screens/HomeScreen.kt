@@ -31,6 +31,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.wpsa.tester.root.RootState
 import com.wpsa.tester.ui.components.AccessPointDetailsDialog
 import com.wpsa.tester.ui.components.ChannelOverlapDialog
+import com.wpsa.tester.ui.components.TrackedHistoryMissingBanner
 import com.wpsa.tester.ui.components.WpsDialog
 import com.wpsa.tester.ui.components.WpsMethodSheet
 import com.wpsa.tester.ui.components.WpsPinDialog
@@ -332,6 +333,16 @@ fun HomeScreen(
                         }
                     }
                 }
+                uiState.signalHistory?.let { tracked ->
+                    if (uiState.historyTargetMissingInLatestScan) {
+                        TrackedHistoryMissingBanner(
+                            isTracking = tracked.isTracking,
+                            onStop = { viewModel.stopSignalHistory() },
+                            onClear = { viewModel.clearSignalHistory() },
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                    }
+                }
                 if (GuidanceKind.ANDROID_API_UNAVAILABLE in scannerGuidance.notes) {
                     Text(
                         text = stringResource(R.string.guidance_android_api_short),
@@ -385,6 +396,11 @@ fun HomeScreen(
             baselineSaveIssue = uiState.baselineSaveIssue,
             onSaveBaseline = { viewModel.saveDetailsBaseline() },
             onClearBaseline = { viewModel.clearBaseline() },
+            signalHistory = uiState.signalHistory,
+            signalHistoryStartIssue = uiState.signalHistoryStartIssue,
+            onStartSignalHistory = { viewModel.startSignalHistory() },
+            onStopSignalHistory = { viewModel.stopSignalHistory() },
+            onClearSignalHistory = { viewModel.clearSignalHistory() },
             onRefreshConnection = { viewModel.refreshDetailsConnection() },
             onDismiss = { viewModel.dismissDetails() }
         )

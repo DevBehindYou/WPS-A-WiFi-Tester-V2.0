@@ -31,6 +31,8 @@ import com.wpsa.tester.wifi.ConnectionSnapshot
 import com.wpsa.tester.wifi.ManufacturerLookupResult
 import com.wpsa.tester.wifi.ScanBaseline
 import com.wpsa.tester.wifi.ScanComparisonResult
+import com.wpsa.tester.wifi.SignalHistoryStartIssue
+import com.wpsa.tester.wifi.SignalHistoryState
 import com.wpsa.tester.wifi.WifiNetwork
 import com.wpsa.tester.wifi.WpsAdvertisementStatus
 import com.wpsa.tester.wifi.WpsDeviceEvidence
@@ -59,6 +61,11 @@ fun AccessPointDetailsDialog(
     baselineSaveIssue: BaselineSaveIssue? = null,
     onSaveBaseline: () -> Unit = {},
     onClearBaseline: () -> Unit = {},
+    signalHistory: SignalHistoryState? = null,
+    signalHistoryStartIssue: SignalHistoryStartIssue? = null,
+    onStartSignalHistory: () -> Unit = {},
+    onStopSignalHistory: () -> Unit = {},
+    onClearSignalHistory: () -> Unit = {},
     onRefreshConnection: () -> Unit,
     onDismiss: () -> Unit,
     onCopySummary: ((String) -> Unit)? = null
@@ -395,6 +402,16 @@ fun AccessPointDetailsDialog(
                 if (showComparison) {
                     ComparisonCard(result = comparisonResult, unknown = unknown)
                 }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                SignalHistorySection(
+                    selectedBssid = network.bssid,
+                    history = signalHistory,
+                    startIssue = signalHistoryStartIssue,
+                    onStart = onStartSignalHistory,
+                    onStop = onStopSignalHistory,
+                    onClear = onClearSignalHistory
+                )
 
                 OutlinedButton(
                     onClick = {
