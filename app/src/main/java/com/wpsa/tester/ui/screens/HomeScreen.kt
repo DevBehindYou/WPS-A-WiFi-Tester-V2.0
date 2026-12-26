@@ -53,8 +53,6 @@ fun HomeScreen(
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
-    var showChannelOverlap by remember { mutableStateOf(false) }
-    var overlapOpenedAtMs by remember { mutableLongStateOf(0L) }
     val requestLocation = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
     ) { viewModel.onResume() }
@@ -218,10 +216,7 @@ fun HomeScreen(
                         ) {
                             Text("Nearby networks (${uiState.networks.size})", style = MaterialTheme.typography.titleMedium)
                             TextButton(
-                                onClick = {
-                                    overlapOpenedAtMs = android.os.SystemClock.elapsedRealtime()
-                                    showChannelOverlap = true
-                                },
+                                onClick = { viewModel.openChannelOverlap() },
                                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
                             ) {
                                 Text(stringResource(R.string.action_channel_overlap))
@@ -239,10 +234,7 @@ fun HomeScreen(
                                 modifier = Modifier.weight(1f).padding(end = 8.dp)
                             )
                             TextButton(
-                                onClick = {
-                                    overlapOpenedAtMs = android.os.SystemClock.elapsedRealtime()
-                                    showChannelOverlap = true
-                                },
+                                onClick = { viewModel.openChannelOverlap() },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                             ) {
                                 Text(stringResource(R.string.action_channel_overlap))
@@ -398,14 +390,14 @@ fun HomeScreen(
         )
     }
 
-    // Read-only Channel Overlap Dialog (uses current scan snapshot without scanning or root calls)
-    if (showChannelOverlap) {
+    // Read-only Channel Overlap Dialog (captures one coherent snapshot on open; dismissed on resume)
+    uiState.selectedOverlap?.let { overlap ->
         ChannelOverlapDialog(
-            networks = uiState.networks,
-            fresh = uiState.fresh,
-            statusMessage = uiState.statusMessage,
-            nowElapsedMs = overlapOpenedAtMs,
-            onDismiss = { showChannelOverlap = false }
+            networks = overlap.networks,
+            fresh = overlap.fresh,
+            statusMessage = overlap.statusMessage,
+            nowElapsedMs = overlap.capturedAtMs,
+            onDismiss = { viewModel.dismissChannelOverlap() }
         )
     }
 

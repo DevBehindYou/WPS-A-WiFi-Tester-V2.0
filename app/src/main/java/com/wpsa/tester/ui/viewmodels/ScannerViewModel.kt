@@ -50,6 +50,13 @@ data class AccessPointDetailsState(
     val missingInLatestScan: Boolean = false
 )
 
+data class ChannelOverlapState(
+    val networks: List<WifiNetwork>,
+    val fresh: Boolean,
+    val statusMessage: String?,
+    val capturedAtMs: Long
+)
+
 data class ScannerUiState(
     val isScanning: Boolean = false,
     val networks: List<WifiNetwork> = emptyList(),
@@ -62,6 +69,7 @@ data class ScannerUiState(
     val targetNetwork: WifiNetwork? = null,
     val selectedNetworkForSheet: WifiNetwork? = null,
     val selectedDetails: AccessPointDetailsState? = null,
+    val selectedOverlap: ChannelOverlapState? = null,
     val scanBaseline: ScanBaseline? = null,
     val baselineMissingInLatestScan: Boolean = false,
     val baselineSaveIssue: BaselineSaveIssue? = null,
@@ -134,6 +142,7 @@ class ScannerViewModel @Inject constructor(
                 activeInterface = null,
                 selectedNetworkForSheet = null,
                 selectedDetails = null,
+                selectedOverlap = null,
                 scanBaseline = if (hasPermission) it.scanBaseline else null,
                 baselineMissingInLatestScan = if (hasPermission) it.baselineMissingInLatestScan else false,
                 baselineSaveIssue = if (hasPermission) it.baselineSaveIssue else null,
@@ -176,6 +185,7 @@ class ScannerViewModel @Inject constructor(
                     selectedDetails = updateSelectedDetails(
                         it.selectedDetails, scan.networks, scan.duplicateCounts, scan.fresh, scan.message
                     ),
+                    selectedOverlap = if (scan.needsPermission) null else it.selectedOverlap,
                     scanBaseline = nextBaseline,
                     baselineMissingInLatestScan = baselineMissing,
                     baselineSaveIssue = if (scan.needsPermission) null else it.baselineSaveIssue
@@ -342,6 +352,24 @@ class ScannerViewModel @Inject constructor(
     fun dismissDetails() {
         manufacturerJob?.cancel()
         _uiState.update { it.copy(selectedDetails = null, baselineSaveIssue = null) }
+    }
+
+    fun openChannelOverlap() {
+        val capturedAtMs = elapsedRealtimeProvider()
+        _uiState.update { state ->
+            state.copy(
+                selectedOverlap = ChannelOverlapState(
+                    networks = state.networks,
+                    fresh = state.fresh,
+                    statusMessage = state.statusMessage,
+                    capturedAtMs = capturedAtMs
+                )
+            )
+        }
+    }
+
+    fun dismissChannelOverlap() {
+        _uiState.update { it.copy(selectedOverlap = null) }
     }
 
     fun openPinDialog(network: WifiNetwork) {

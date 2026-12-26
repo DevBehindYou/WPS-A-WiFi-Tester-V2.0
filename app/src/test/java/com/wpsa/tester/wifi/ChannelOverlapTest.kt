@@ -278,6 +278,58 @@ class ChannelOverlapTest {
         )
     }
 
+    @Test fun rejectsInvalidBandWidthAndSecondaryCenterAndExcludesFromOverlapCounts() {
+        val bad24Wide = ap(
+            ssid = "Bad24_80", bssid = "AA:BB:CC:DD:EE:61", frequency = 2412,
+            width = ScanResult.CHANNEL_WIDTH_80MHZ, centerFreq0 = 2442
+        )
+        val valid24 = ap(
+            ssid = "Valid24", bssid = "AA:BB:CC:DD:EE:62", frequency = 2437,
+            width = ScanResult.CHANNEL_WIDTH_20MHZ
+        )
+        val badSplitSecondary = ap(
+            ssid = "BadSplit", bssid = "AA:BB:CC:DD:EE:63", frequency = 5180,
+            width = ScanResult.CHANNEL_WIDTH_80MHZ_PLUS_MHZ, centerFreq0 = 5210, centerFreq1 = 5601
+        )
+        val validSplit = ap(
+            ssid = "ValidSplit", bssid = "AA:BB:CC:DD:EE:64", frequency = 5180,
+            width = ScanResult.CHANNEL_WIDTH_80MHZ_PLUS_MHZ, centerFreq0 = 5210, centerFreq1 = 5775
+        )
+        val valid5Peer = ap(
+            ssid = "Peer5", bssid = "AA:BB:CC:DD:EE:65", frequency = 5600,
+            width = ScanResult.CHANNEL_WIDTH_20MHZ
+        )
+
+        assertEquals(UnknownIntervalReason.INCONSISTENT_METADATA, resolveChannelInterval(bad24Wide, sdkInt = 34).unknownReason)
+        assertEquals(UnknownIntervalReason.INCONSISTENT_METADATA, resolveChannelInterval(badSplitSecondary, sdkInt = 34).unknownReason)
+
+        val snap = analyzeChannelOverlap(
+            networks = listOf(bad24Wide, valid24, badSplitSecondary, validSplit, valid5Peer),
+            fresh = true,
+            statusMessage = "Scan complete.",
+            nowElapsedMs = 20_000L,
+            sdkInt = 34
+        )
+        // Only Valid24, ValidSplit, and Peer5 are plotted; neither invalid entry enters bandGroups or overlap counts.
+        assertEquals(2, snap.unknownEntries.size)
+        assertTrue(snap.unknownEntries.all { it.unknownReason == UnknownIntervalReason.INCONSISTENT_METADATA })
+        assertEquals(0, snap.overlappingCount)
+        assertEquals(listOf("Valid24"), snap.bandGroups.first { it.band == WifiBand.GHZ_2_4 }.entries.map { it.network.ssid })
+        assertEquals(
+            setOf("ValidSplit", "Peer5"),
+            snap.bandGroups.first { it.band == WifiBand.GHZ_5 }.entries.map { it.network.ssid }.toSet()
+        )
+        // Verify valid 5210/5775 split segments remain intact.
+        val splitEntry = snap.bandGroups.first { it.band == WifiBand.GHZ_5 }.entries.first { it.network.ssid == "ValidSplit" }
+        assertEquals(
+            listOf(
+                ChannelSegment(5170, 5250, 5210, isPrimarySegment = true),
+                ChannelSegment(5735, 5815, 5775, isPrimarySegment = false)
+            ),
+            splitEntry.segments
+        )
+    }
+
     @Test fun emptyCachedAgeAndMapScanResultForwardCenterFrequencies() {
         val empty = analyzeChannelOverlap(emptyList(), fresh = false, statusMessage = null, nowElapsedMs = 20_000L, sdkInt = 34)
         assertEquals(0, empty.totalCount)

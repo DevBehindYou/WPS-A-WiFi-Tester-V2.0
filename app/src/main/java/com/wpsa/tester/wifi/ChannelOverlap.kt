@@ -6,6 +6,47 @@ import android.os.SystemClock
 
 internal const val OVERLAP_CHANNEL_WIDTH_320MHZ = 5
 
+private val VALID_5GHZ_40MHZ_CENTERS = setOf(
+    5190, 5230, 5270, 5310,
+    5510, 5550, 5590, 5630, 5670, 5710,
+    5755, 5795, 5835, 5875
+)
+private val VALID_5GHZ_80MHZ_CENTERS = setOf(5210, 5290, 5530, 5610, 5690, 5775, 5855)
+private val VALID_5GHZ_160MHZ_CENTERS = setOf(5250, 5570, 5815)
+
+private fun isWidthAllowedInBand(width: Int, band: WifiBand): Boolean = when (band) {
+    WifiBand.GHZ_2_4 -> width == ScanResult.CHANNEL_WIDTH_20MHZ || width == ScanResult.CHANNEL_WIDTH_40MHZ
+    WifiBand.GHZ_5 -> width != OVERLAP_CHANNEL_WIDTH_320MHZ
+    WifiBand.GHZ_6 -> true
+    WifiBand.UNKNOWN -> false
+}
+
+private fun isValidCenterForBandAndWidth(centerMhz: Int, band: WifiBand, width: Int): Boolean {
+    if (centerMhz <= 0 || resolveWifiBand(centerMhz) != band) return false
+    return when (band) {
+        WifiBand.GHZ_2_4 -> width == ScanResult.CHANNEL_WIDTH_40MHZ &&
+            centerMhz in 2422..2462 &&
+            wifiChannelNumber(centerMhz - 10) != null &&
+            wifiChannelNumber(centerMhz + 10) != null
+        WifiBand.GHZ_5 -> when (width) {
+            ScanResult.CHANNEL_WIDTH_40MHZ -> centerMhz in VALID_5GHZ_40MHZ_CENTERS
+            ScanResult.CHANNEL_WIDTH_80MHZ,
+            ScanResult.CHANNEL_WIDTH_80MHZ_PLUS_MHZ -> centerMhz in VALID_5GHZ_80MHZ_CENTERS
+            ScanResult.CHANNEL_WIDTH_160MHZ -> centerMhz in VALID_5GHZ_160MHZ_CENTERS
+            else -> false
+        }
+        WifiBand.GHZ_6 -> when (width) {
+            ScanResult.CHANNEL_WIDTH_40MHZ -> centerMhz in 5965..7085 && (centerMhz - 5965) % 40 == 0
+            ScanResult.CHANNEL_WIDTH_80MHZ,
+            ScanResult.CHANNEL_WIDTH_80MHZ_PLUS_MHZ -> centerMhz in 5985..7025 && (centerMhz - 5985) % 80 == 0
+            ScanResult.CHANNEL_WIDTH_160MHZ -> centerMhz in 6025..6985 && (centerMhz - 6025) % 160 == 0
+            OVERLAP_CHANNEL_WIDTH_320MHZ -> centerMhz in 6105..6905 && (centerMhz - 6105) % 160 == 0
+            else -> false
+        }
+        WifiBand.UNKNOWN -> false
+    }
+}
+
 enum class WifiBand(
     val label: String,
     val validMinMhz: Int,
@@ -105,6 +146,11 @@ internal fun resolveChannelInterval(
     if (validWidth == null) {
         return ChannelIntervalResult(band, mappedChannel, null, emptyList(), UnknownIntervalReason.UNKNOWN_WIDTH)
     }
+    if (!isWidthAllowedInBand(validWidth, band)) {
+        return ChannelIntervalResult(
+            band, mappedChannel, widthLabel, emptyList(), UnknownIntervalReason.INCONSISTENT_METADATA
+        )
+    }
 
     val primaryStart = freq - 10
     val primaryEnd = freq + 10
@@ -138,7 +184,9 @@ internal fun resolveChannelInterval(
                     band, mappedChannel, widthLabel, emptyList(), UnknownIntervalReason.MISSING_CENTER
                 )
             }
-            if (c0 < 0 || c1 < 0 || resolveWifiBand(c0) != band || resolveWifiBand(c1) != band) {
+            if (!isValidCenterForBandAndWidth(c0, band, validWidth) ||
+                !isValidCenterForBandAndWidth(c1, band, validWidth)
+            ) {
                 return ChannelIntervalResult(
                     band, mappedChannel, widthLabel, emptyList(), UnknownIntervalReason.INCONSISTENT_METADATA
                 )
@@ -168,12 +216,7 @@ internal fun resolveChannelInterval(
             band, mappedChannel, widthLabel, emptyList(), UnknownIntervalReason.MISSING_CENTER
         )
     }
-    if (c0 < 0 || resolveWifiBand(c0) != band) {
-        return ChannelIntervalResult(
-            band, mappedChannel, widthLabel, emptyList(), UnknownIntervalReason.INCONSISTENT_METADATA
-        )
-    }
-    if (validWidth == OVERLAP_CHANNEL_WIDTH_320MHZ && band != WifiBand.GHZ_6) {
+    if (!isValidCenterForBandAndWidth(c0, band, validWidth)) {
         return ChannelIntervalResult(
             band, mappedChannel, widthLabel, emptyList(), UnknownIntervalReason.INCONSISTENT_METADATA
         )
