@@ -1,4 +1,8 @@
-# WPS/A Tester v1.1.0 (Draft — pending signing and publication)
+# WPS/A Tester v1.1.0
+
+Released **26 December 2026 (UTC)** · [GitHub release](https://github.com/DevBehindYou/WPS-A-WiFi-Tester-V2.0/releases/tag/v1.1.0) · [Source at `2f3e82e`](https://github.com/DevBehindYou/WPS-A-WiFi-Tester-V2.0/tree/v1.1.0)
+
+**[Download the signed APK](https://github.com/DevBehindYou/WPS-A-WiFi-Tester-V2.0/releases/download/v1.1.0/WPS-A-Tester-v1.1.0.apk)** (2.18 MiB) · [SHA256SUMS.txt](https://github.com/DevBehindYou/WPS-A-WiFi-Tester-V2.0/releases/download/v1.1.0/SHA256SUMS.txt) · [Wireshark source archive](https://github.com/DevBehindYou/WPS-A-WiFi-Tester-V2.0/releases/download/v1.1.0/wireshark-manuf-2026-12-25.gz)
 
 Requires Android 7.0 (API 24) or later. Package `com.wpsa.tester` (version code 3). Debug builds continue to install separately as `com.wpsa.tester.debug`. The application manifest requests no `INTERNET` permission.
 
@@ -21,12 +25,30 @@ Requires Android 7.0 (API 24) or later. Package `com.wpsa.tester` (version code 
   - `sourceSha256` (uncompressed `manuf`, `3,211,537` B): `3f2d71a844f907de289a2e6e268ea08058cb3044d178845e8adc7f4ac21cbbad`
   - `outputSha256` (`assets/oui-prefixes.tsv`, LF, `1,091,823` B): `094cfcb4fccea875ad588cc2901b3b8599cfd52ad649df45d2c8d273316ab9af`
 
-## Known limits & deferred items
+## v1.1.0 verification
+
+| SHA-256 | Digest |
+| --- | --- |
+| Signed APK | `1d86a10aaea4e7301cf468292d7bd6604df07b8ac58aec35c71cb893d1521d03` |
+| Signing certificate, unchanged from v1.0.1 | `eb628594f042128b1d257aab88a8cd13e227aed49eea72076cddce6cc04b39f6` |
+
+Verify the APK against `SHA256SUMS.txt` before installing. If the official v1.0.1 APK is already installed, choose **Update** to keep your settings.
+
+The signed APK installed over v1.0.1 on a Xiaomi 23076RN4BI running Android 14 (API 34). Android preserved the original installation time and the Light theme. The installed APK matched the published SHA-256. Startup, Settings, Developer, Logs, read-only Access Point Details, and the private summary preview passed the device checks. The app recorded no crashes during that check.
+
+All 73 JVM tests passed on the candidate. Release lint reported 0 errors and 87 warnings. The public APK, source archive, and checksum file were re-downloaded and verified. [Post-merge Android CI](https://github.com/DevBehindYou/WPS-A-WiFi-Tester-V2.0/actions/runs/51831877759)
+
+## Known limits and follow-up releases
 
 - Live WPS router sessions and root-dependent operations remain outside v1.1.0 verification.
-- API 24–30 devices, three-button navigation, ultra-compact (`<360dp`) hardware, and tablet/wide-screen layouts were not re-tested on physical hardware for this candidate.
-- Production signing, tagging, release publication, and attaching `wireshark-manuf-2026-12-25.gz` + `SHA256SUMS.txt` happen only after release-prep review and explicit authorization.
+- The physical device test covered Android 14 with gesture navigation. The debug candidate’s compact layout was checked at a simulated 320 dp with large text. Older Android hardware, three-button navigation, and wide-screen devices remain outside this release’s device coverage.
 - Later roadmap versions (`v1.2.0`, `v1.2.1`, `v1.3.0`, `v1.3.1`) remain planned follow-up releases.
+
+## Support development
+
+Optional contributions help fund Android device and router compatibility testing. [Support WPS/A Tester on Ko-fi](https://ko-fi.com/devbehindyou)
+
+---
 
 # WPS/A Tester v1.0.1
 
