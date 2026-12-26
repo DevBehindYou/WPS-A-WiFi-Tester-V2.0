@@ -700,4 +700,39 @@ class ScannerViewModelTest {
         assertNull(viewModel.uiState.value.baselineSaveIssue)
         org.mockito.Mockito.verifyNoInteractions(wifiScanner, rootManager)
     }
+
+    @Test fun deduplicatedSnapshotWithPreservedDuplicateCountRejectsBaselineSave() = runTest(testDispatcher) {
+        viewModel.elapsedRealtimeProvider = { 10_000L }
+        val singleVisible = WifiNetwork(
+            ssid = "MixedDupAP",
+            bssid = "AA:BB:CC:DD:EE:45",
+            capabilities = "[WPA2-PSK-CCMP][ESS]",
+            rssi = -59,
+            frequency = 5180,
+            isWpsAvailable = false,
+            seenAtMs = 2_000L
+        )
+        `when`(wifiScanner.scan()).thenReturn(
+            ScanSnapshot(
+                networks = listOf(singleVisible),
+                message = "Scan complete.",
+                fresh = true,
+                duplicateCounts = mapOf("aa:bb:cc:dd:ee:45" to 2)
+            )
+        )
+        viewModel.scanNetworks()
+        runCurrent()
+        assertEquals(1, viewModel.uiState.value.networks.size)
+
+        viewModel.openDetails(singleVisible)
+        runCurrent()
+        assertEquals(2, viewModel.uiState.value.selectedDetails?.duplicateCount)
+
+        viewModel.saveDetailsBaseline()
+        assertNull(viewModel.uiState.value.scanBaseline)
+        assertEquals(
+            com.wpsa.tester.wifi.BaselineSaveIssue.DUPLICATE_OBSERVATION,
+            viewModel.uiState.value.baselineSaveIssue
+        )
+    }
 }

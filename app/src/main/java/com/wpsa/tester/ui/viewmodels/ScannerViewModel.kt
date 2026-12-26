@@ -20,6 +20,7 @@ import com.wpsa.tester.wifi.ScanBaseline
 import com.wpsa.tester.wifi.WifiConnectionReader
 import com.wpsa.tester.wifi.createScanBaseline
 import com.wpsa.tester.wifi.normalizeValidBssid
+import com.wpsa.tester.wifi.scanIdentityKey
 import com.wpsa.tester.wifi.WpsDeviceEvidence
 import com.wpsa.tester.wps.WpaSupplicantDetector
 import com.wpsa.tester.wps.WpsCapabilities
@@ -52,6 +53,7 @@ data class AccessPointDetailsState(
 data class ScannerUiState(
     val isScanning: Boolean = false,
     val networks: List<WifiNetwork> = emptyList(),
+    val scanDuplicateCounts: Map<String, Int> = emptyMap(),
     val rootStatus: RootState = RootState.UNKNOWN,
     val activeInterface: String? = null,
     val isWifiEnabled: Boolean = true,
@@ -123,6 +125,7 @@ class ScannerViewModel @Inject constructor(
                 isWifiEnabled = wifiScanner.isWifiEnabled(),
                 isLocationEnabled = wifiScanner.isLocationEnabled(),
                 networks = if (blocker == null) it.networks else emptyList(),
+                scanDuplicateCounts = if (blocker == null) it.scanDuplicateCounts else emptyMap(),
                 statusMessage = blocker ?: it.statusMessage,
                 needsPermission = !hasPermission,
                 fresh = false,
@@ -165,11 +168,14 @@ class ScannerViewModel @Inject constructor(
                 }
                 it.copy(
                     networks = scan.networks,
+                    scanDuplicateCounts = if (scan.needsPermission) emptyMap() else scan.duplicateCounts,
                     statusMessage = scan.message,
                     isScanning = false,
                     fresh = scan.fresh,
                     needsPermission = scan.needsPermission,
-                    selectedDetails = updateSelectedDetails(it.selectedDetails, scan.networks, scan.fresh, scan.message),
+                    selectedDetails = updateSelectedDetails(
+                        it.selectedDetails, scan.networks, scan.duplicateCounts, scan.fresh, scan.message
+                    ),
                     scanBaseline = nextBaseline,
                     baselineMissingInLatestScan = baselineMissing,
                     baselineSaveIssue = if (scan.needsPermission) null else it.baselineSaveIssue
@@ -188,9 +194,20 @@ class ScannerViewModel @Inject constructor(
         }
     }
 
+    private fun duplicateCountFor(
+        bssid: String,
+        matches: List<WifiNetwork>,
+        scanDuplicateCounts: Map<String, Int>
+    ): Int {
+        if (matches.isEmpty()) return 0
+        val recorded = scanDuplicateCounts[scanIdentityKey(bssid)] ?: 1
+        return maxOf(matches.size, recorded)
+    }
+
     private fun updateSelectedDetails(
         current: AccessPointDetailsState?,
         networks: List<WifiNetwork>,
+        scanDuplicateCounts: Map<String, Int>,
         fresh: Boolean,
         message: String
     ): AccessPointDetailsState? {
@@ -202,7 +219,7 @@ class ScannerViewModel @Inject constructor(
                 network = updated,
                 fresh = fresh,
                 statusMessage = message,
-                duplicateCount = matches.size,
+                duplicateCount = duplicateCountFor(updated.bssid, matches, scanDuplicateCounts),
                 missingInLatestScan = false
             )
         } else {
@@ -250,7 +267,7 @@ class ScannerViewModel @Inject constructor(
                     statusMessage = state.statusMessage,
                     connection = connection,
                     deviceEvidence = evidence,
-                    duplicateCount = matches.size,
+                    duplicateCount = duplicateCountFor(current.bssid, matches, state.scanDuplicateCounts),
                     missingInLatestScan = false
                 )
             } else {

@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -336,32 +337,48 @@ fun AccessPointDetailsDialog(
                         color = MaterialTheme.colorScheme.error
                     )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = onSaveBaseline,
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.action_save_baseline),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = { showComparison = !showComparison },
-                        enabled = baseline != null,
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.action_compare),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                val stackBaselineButtons = LocalDensity.current.fontScale >= 1.2f
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    if (stackBaselineButtons || maxWidth < 260.dp) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onSaveBaseline,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(stringResource(R.string.action_save_baseline))
+                            }
+                            OutlinedButton(
+                                onClick = { showComparison = !showComparison },
+                                enabled = baseline != null,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(stringResource(R.string.action_compare))
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onSaveBaseline,
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                            ) {
+                                Text(stringResource(R.string.action_save_baseline))
+                            }
+                            OutlinedButton(
+                                onClick = { showComparison = !showComparison },
+                                enabled = baseline != null,
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                            ) {
+                                Text(stringResource(R.string.action_compare))
+                            }
+                        }
                     }
                 }
                 if (baseline != null) {

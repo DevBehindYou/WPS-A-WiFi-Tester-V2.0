@@ -198,4 +198,76 @@ class ScanComparisonTest {
             assertFalse("Summary leaked '$forbidden':\n$summary", summary.contains(forbidden, ignoreCase = true))
         }
     }
+
+    @Test fun sameChannelNumberOnDifferentBandsCountsAsChanged() {
+        val band24 = ap(frequency = 2417, seenAtMs = 10_000L) // Channel 2 on 2.4 GHz
+        val band6 = ap(frequency = 5935, seenAtMs = 20_000L)  // Channel 2 on 6 GHz
+        assertEquals(2, band24.channel)
+        assertEquals(2, band6.channel)
+
+        val saved = (createScanBaseline(
+            band24,
+            fresh = true,
+            statusMessage = "Scan complete.",
+            nowElapsedMs = 15_000L
+        ) as SaveBaselineResult.Saved).baseline
+
+        val result = compareWithBaseline(
+            saved, band6, fresh = true, statusMessage = "Scan complete.", nowElapsedMs = 25_000L
+        ) as ScanComparisonResult.Compared
+        assertTrue(result.diff.channelChanged)
+        assertTrue(result.diff.anyChanged)
+        assertEquals(2417, result.diff.beforeFrequencyMhz)
+        assertEquals(5935, result.diff.afterFrequencyMhz)
+    }
+
+    @Test fun scannerDeduplicationPreservesIdenticalAndMixedCaseDuplicateCounts() {
+        val mapped = listOfNotNull(
+            mapScanResult("DupOne", "AA:BB:CC:DD:EE:40", "[WPA2-PSK-CCMP][ESS]", -65, 2437, 10_000_000L, ScanResult.CHANNEL_WIDTH_20MHZ),
+            mapScanResult("DupOne", "AA:BB:CC:DD:EE:40", "[WPA2-PSK-CCMP][ESS]", -58, 2437, 20_000_000L, ScanResult.CHANNEL_WIDTH_20MHZ),
+            mapScanResult("DupMixed", "AA:BB:CC:DD:EE:50", "[WPA2-PSK-CCMP][ESS]", -70, 5180, 15_000_000L, ScanResult.CHANNEL_WIDTH_80MHZ),
+            mapScanResult("DupMixed", "aa:bb:cc:dd:ee:50", "[WPA2-PSK-CCMP][ESS]", -60, 5180, 25_000_000L, ScanResult.CHANNEL_WIDTH_80MHZ),
+            mapScanResult("UniqueAP", "AA:BB:CC:DD:EE:60", "[WPA2-PSK-CCMP][ESS]", -55, 2412, 30_000_000L, ScanResult.CHANNEL_WIDTH_20MHZ)
+        )
+        val (visible, duplicateCounts) = processScanResults(mapped)
+
+        // One visible row per normalized BSSID, keeping newest observation.
+        assertEquals(3, visible.size)
+        assertEquals(20_000L, visible.first { normalizeValidBssid(it.bssid) == "aa:bb:cc:dd:ee:40" }.seenAtMs)
+        assertEquals(25_000L, visible.first { normalizeValidBssid(it.bssid) == "aa:bb:cc:dd:ee:50" }.seenAtMs)
+        assertEquals(2, duplicateCounts["aa:bb:cc:dd:ee:40"])
+        assertEquals(2, duplicateCounts["aa:bb:cc:dd:ee:50"])
+        assertNull(duplicateCounts["aa:bb:cc:dd:ee:60"])
+
+        // Preserved duplicate count rejects ambiguous baseline save and comparison even with 1 visible row.
+        val dupRow = visible.first { normalizeValidBssid(it.bssid) == "aa:bb:cc:dd:ee:50" }
+        assertEquals(
+            SaveBaselineResult.Rejected(BaselineSaveIssue.DUPLICATE_OBSERVATION),
+            createScanBaseline(
+                dupRow,
+                fresh = true,
+                statusMessage = "Scan complete.",
+                duplicateCount = duplicateCounts[scanIdentityKey(dupRow.bssid)] ?: 1,
+                nowElapsedMs = 35_000L
+            )
+        )
+        val savedUnique = (createScanBaseline(
+            dupRow.copy(seenAtMs = 10_000L),
+            fresh = true,
+            statusMessage = "Scan complete.",
+            duplicateCount = 1,
+            nowElapsedMs = 35_000L
+        ) as SaveBaselineResult.Saved).baseline
+        assertEquals(
+            ScanComparisonResult.DuplicateObservation(2),
+            compareWithBaseline(
+                savedUnique,
+                dupRow,
+                fresh = true,
+                statusMessage = "Scan complete.",
+                duplicateCount = duplicateCounts[scanIdentityKey(dupRow.bssid)] ?: 1,
+                nowElapsedMs = 35_000L
+            )
+        )
+    }
 }

@@ -176,11 +176,7 @@ internal fun compareWithBaseline(
     val afterRssi = network.rssi.takeIf { isValidRssi(it) }
     val afterTokens = normalizeSecurityTokens(network.security)
 
-    val channelChanged = if (baseline.channel != null && afterChannel != null) {
-        baseline.channel != afterChannel
-    } else {
-        baseline.frequencyMhz != afterFrequency
-    }
+    val channelChanged = baseline.channel != afterChannel || baseline.frequencyMhz != afterFrequency
     val rssiDelta = if (baseline.rssiDbm != null && afterRssi != null) {
         afterRssi - baseline.rssiDbm
     } else {
