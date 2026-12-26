@@ -735,4 +735,99 @@ class ScannerViewModelTest {
             viewModel.uiState.value.baselineSaveIssue
         )
     }
+
+    @Test fun channelOverlapCapturesCoherentSnapshotReopensWithFreshAgeAndClearsOnPermissionLoss() = runTest(testDispatcher) {
+        val older = WifiNetwork(
+            ssid = "OldAP",
+            bssid = "AA:BB:CC:DD:EE:71",
+            capabilities = "[WPA2-PSK-CCMP][ESS]",
+            rssi = -65,
+            frequency = 2412,
+            isWpsAvailable = false,
+            seenAtMs = 4_000L,
+            channelWidth = android.net.wifi.ScanResult.CHANNEL_WIDTH_20MHZ
+        )
+        val newer = WifiNetwork(
+            ssid = "NewAP",
+            bssid = "AA:BB:CC:DD:EE:72",
+            capabilities = "[WPA2-PSK-CCMP][ESS]",
+            rssi = -55,
+            frequency = 5180,
+            isWpsAvailable = false,
+            seenAtMs = 11_000L,
+            channelWidth = android.net.wifi.ScanResult.CHANNEL_WIDTH_20MHZ
+        )
+
+        var nowMs = 9_000L
+        viewModel.elapsedRealtimeProvider = { nowMs }
+        `when`(wifiScanner.permitted()).thenReturn(true)
+        `when`(wifiScanner.blocker()).thenReturn(null)
+        `when`(wifiScanner.scan()).thenReturn(ScanSnapshot(listOf(older), "Scan complete.", fresh = true))
+        viewModel.scanNetworks()
+        runCurrent()
+
+        // During an in-flight scan at 10,000 ms, open Channel overlap and verify snapshot stays coherent when the scan completes at 11,000 ms.
+        var openedDuringScan: ChannelOverlapState? = null
+        `when`(wifiScanner.scan()).thenAnswer {
+            assertTrue(viewModel.uiState.value.isScanning)
+            assertFalse(viewModel.uiState.value.fresh)
+            assertEquals(listOf(older), viewModel.uiState.value.networks)
+            nowMs = 10_000L
+            viewModel.openChannelOverlap()
+            openedDuringScan = viewModel.uiState.value.selectedOverlap
+            nowMs = 11_000L
+            ScanSnapshot(listOf(newer), "Scan complete.", fresh = true)
+        }
+        viewModel.scanNetworks()
+        runCurrent()
+
+        val opened = openedDuringScan!!
+        assertEquals(10_000L, opened.capturedAtMs)
+        assertFalse(opened.fresh)
+        assertNull(opened.statusMessage)
+        assertEquals(listOf(older), opened.networks)
+        assertEquals(opened, viewModel.uiState.value.selectedOverlap)
+        assertEquals(listOf(newer), viewModel.uiState.value.networks)
+
+        // Dismiss and reopen at 12,000 ms -> newer observation is fresh with age 1 second.
+        viewModel.dismissChannelOverlap()
+        assertNull(viewModel.uiState.value.selectedOverlap)
+        nowMs = 12_000L
+        viewModel.openChannelOverlap()
+        val reopened = viewModel.uiState.value.selectedOverlap!!
+        assertEquals(12_000L, reopened.capturedAtMs)
+        assertTrue(reopened.fresh)
+        val analyzed = com.wpsa.tester.wifi.analyzeChannelOverlap(
+            networks = reopened.networks,
+            fresh = reopened.fresh,
+            statusMessage = reopened.statusMessage,
+            nowElapsedMs = reopened.capturedAtMs,
+            sdkInt = 34
+        )
+        assertTrue(analyzed.snapshotFresh)
+        val entry = analyzed.bandGroups.single().entries.single()
+        assertTrue(entry.isFresh)
+        assertEquals(1L, entry.observationAgeSeconds)
+
+        // Permission loss on resume dismisses Channel overlap and clears old results before refreshing.
+        `when`(wifiScanner.permitted()).thenReturn(false)
+        `when`(wifiScanner.blocker()).thenReturn("Allow precise location in App settings to scan for Wi-Fi.")
+        viewModel.onResume()
+        assertNull(viewModel.uiState.value.selectedOverlap)
+        assertTrue(viewModel.uiState.value.networks.isEmpty())
+        assertTrue(viewModel.uiState.value.needsPermission)
+
+        // Reopening after permission loss shows empty state with zero old data.
+        viewModel.openChannelOverlap()
+        assertTrue(viewModel.uiState.value.selectedOverlap!!.networks.isEmpty())
+
+        // Also verify in-flight scan returning needsPermission clears an open overlap dialog.
+        org.mockito.Mockito.doReturn(
+            ScanSnapshot(emptyList(), "Permission denied.", fresh = false, needsPermission = true)
+        ).`when`(wifiScanner).scan()
+        viewModel.scanNetworks()
+        runCurrent()
+        assertNull(viewModel.uiState.value.selectedOverlap)
+        assertTrue(viewModel.uiState.value.networks.isEmpty())
+    }
 }
