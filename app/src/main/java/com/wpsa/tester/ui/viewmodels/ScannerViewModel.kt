@@ -8,12 +8,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.*
+import com.wpsa.tester.wifi.BaselineSaveIssue
+import com.wpsa.tester.wifi.ConnectedSecurityComparison
 import com.wpsa.tester.wifi.ConnectionSecurityState
 import com.wpsa.tester.wifi.ConnectionSnapshot
 import com.wpsa.tester.wifi.ConnectivityVerifier
 import com.wpsa.tester.wifi.ManufacturerLookupResult
 import com.wpsa.tester.wifi.OuiManufacturerLookup
+import com.wpsa.tester.wifi.SaveBaselineResult
+import com.wpsa.tester.wifi.ScanBaseline
 import com.wpsa.tester.wifi.WifiConnectionReader
+import com.wpsa.tester.wifi.createScanBaseline
+import com.wpsa.tester.wifi.normalizeValidBssid
 import com.wpsa.tester.wifi.WpsDeviceEvidence
 import com.wpsa.tester.wps.WpaSupplicantDetector
 import com.wpsa.tester.wps.WpsCapabilities
@@ -38,7 +44,9 @@ data class AccessPointDetailsState(
     val statusMessage: String?,
     val connection: ConnectionSnapshot = ConnectionSnapshot(ConnectionSecurityState.UnavailableOrRedacted),
     val deviceEvidence: WpsDeviceEvidence = WpsDeviceEvidence(),
-    val manufacturer: ManufacturerLookupResult = ManufacturerLookupResult.Unknown
+    val manufacturer: ManufacturerLookupResult = ManufacturerLookupResult.Unknown,
+    val duplicateCount: Int = 1,
+    val missingInLatestScan: Boolean = false
 )
 
 data class ScannerUiState(
@@ -52,6 +60,9 @@ data class ScannerUiState(
     val targetNetwork: WifiNetwork? = null,
     val selectedNetworkForSheet: WifiNetwork? = null,
     val selectedDetails: AccessPointDetailsState? = null,
+    val scanBaseline: ScanBaseline? = null,
+    val baselineMissingInLatestScan: Boolean = false,
+    val baselineSaveIssue: BaselineSaveIssue? = null,
     val showPinDialog: Boolean = false,
     val showWpsProgressDialog: Boolean = false,
     val methods: WpsCapabilities? = null,
@@ -85,6 +96,7 @@ class ScannerViewModel @Inject constructor(
     private var scanning: Job? = null
     private var checking: Job? = null
     private var manufacturerJob: Job? = null
+    internal var elapsedRealtimeProvider: () -> Long = { android.os.SystemClock.elapsedRealtime() }
 
     fun refreshSystemState() {
         if (checking?.isActive == true || session?.isCompleted == false) return
@@ -104,6 +116,7 @@ class ScannerViewModel @Inject constructor(
 
     fun onResume() {
         manufacturerJob?.cancel()
+        val hasPermission = wifiScanner.permitted()
         val blocker = wifiScanner.blocker()
         _uiState.update {
             it.copy(
@@ -111,13 +124,16 @@ class ScannerViewModel @Inject constructor(
                 isLocationEnabled = wifiScanner.isLocationEnabled(),
                 networks = if (blocker == null) it.networks else emptyList(),
                 statusMessage = blocker ?: it.statusMessage,
-                needsPermission = !wifiScanner.permitted(),
+                needsPermission = !hasPermission,
                 fresh = false,
                 methods = null,
                 rootStatus = RootState.UNKNOWN,
                 activeInterface = null,
                 selectedNetworkForSheet = null,
                 selectedDetails = null,
+                scanBaseline = if (hasPermission) it.scanBaseline else null,
+                baselineMissingInLatestScan = if (hasPermission) it.baselineMissingInLatestScan else false,
+                baselineSaveIssue = if (hasPermission) it.baselineSaveIssue else null,
                 showPinDialog = false
             )
         }
@@ -143,16 +159,32 @@ class ScannerViewModel @Inject constructor(
             }
             val scan = wifiScanner.scan()
             _uiState.update {
+                val nextBaseline = if (scan.needsPermission) null else it.scanBaseline
+                val baselineMissing = nextBaseline != null && scan.networks.none { candidate ->
+                    normalizeValidBssid(candidate.bssid) == nextBaseline.normalizedBssid
+                }
                 it.copy(
                     networks = scan.networks,
                     statusMessage = scan.message,
                     isScanning = false,
                     fresh = scan.fresh,
                     needsPermission = scan.needsPermission,
-                    selectedDetails = updateSelectedDetails(it.selectedDetails, scan.networks, scan.fresh, scan.message)
+                    selectedDetails = updateSelectedDetails(it.selectedDetails, scan.networks, scan.fresh, scan.message),
+                    scanBaseline = nextBaseline,
+                    baselineMissingInLatestScan = baselineMissing,
+                    baselineSaveIssue = if (scan.needsPermission) null else it.baselineSaveIssue
                 )
             }
             logger.log("Scanner", "scan", scan.message)
+        }
+    }
+
+    private fun matchingNetworks(networks: List<WifiNetwork>, bssid: String): List<WifiNetwork> {
+        val normalized = normalizeValidBssid(bssid)
+        return if (normalized != null) {
+            networks.filter { normalizeValidBssid(it.bssid) == normalized }
+        } else {
+            networks.filter { it.bssid == bssid }
         }
     }
 
@@ -163,12 +195,15 @@ class ScannerViewModel @Inject constructor(
         message: String
     ): AccessPointDetailsState? {
         current ?: return null
-        val updated = networks.firstOrNull { it.bssid == current.network.bssid }
+        val matches = matchingNetworks(networks, current.network.bssid)
+        val updated = matches.firstOrNull()
         return if (updated != null) {
             current.copy(
                 network = updated,
                 fresh = fresh,
-                statusMessage = message
+                statusMessage = message,
+                duplicateCount = matches.size,
+                missingInLatestScan = false
             )
         } else {
             val priorMessage = current.statusMessage
@@ -176,7 +211,9 @@ class ScannerViewModel @Inject constructor(
                 ?.takeIf { it.isNotEmpty() && !it.equals("Scan complete.", ignoreCase = true) }
             current.copy(
                 fresh = false,
-                statusMessage = priorMessage ?: NOT_SEEN_IN_LATEST_SCAN
+                statusMessage = priorMessage ?: NOT_SEEN_IN_LATEST_SCAN,
+                duplicateCount = 0,
+                missingInLatestScan = true
             )
         }
     }
@@ -194,9 +231,11 @@ class ScannerViewModel @Inject constructor(
     fun openDetails(network: WifiNetwork) {
         manufacturerJob?.cancel()
         val connection = connectionReader.observe()
-        val resolvedBssid = _uiState.value.networks.firstOrNull { it.bssid == network.bssid }?.bssid ?: network.bssid
+        val initialMatches = matchingNetworks(_uiState.value.networks, network.bssid)
+        val resolvedBssid = initialMatches.firstOrNull()?.bssid ?: network.bssid
         _uiState.update { state ->
-            val current = state.networks.firstOrNull { it.bssid == network.bssid }
+            val matches = matchingNetworks(state.networks, network.bssid)
+            val current = matches.firstOrNull()
             val evidence = WpsDeviceEvidence(
                 rootStatus = state.rootStatus,
                 activeInterface = state.activeInterface,
@@ -210,7 +249,9 @@ class ScannerViewModel @Inject constructor(
                     fresh = state.fresh,
                     statusMessage = state.statusMessage,
                     connection = connection,
-                    deviceEvidence = evidence
+                    deviceEvidence = evidence,
+                    duplicateCount = matches.size,
+                    missingInLatestScan = false
                 )
             } else {
                 AccessPointDetailsState(
@@ -218,10 +259,12 @@ class ScannerViewModel @Inject constructor(
                     fresh = false,
                     statusMessage = NOT_SEEN_IN_LATEST_SCAN,
                     connection = connection,
-                    deviceEvidence = evidence
+                    deviceEvidence = evidence,
+                    duplicateCount = 0,
+                    missingInLatestScan = true
                 )
             }
-            state.copy(selectedDetails = details)
+            state.copy(selectedDetails = details, baselineSaveIssue = null)
         }
         manufacturerJob = viewModelScope.launch {
             val resolved = manufacturerLookup.lookup(resolvedBssid)
@@ -230,6 +273,43 @@ class ScannerViewModel @Inject constructor(
                 if (active.network.bssid != resolvedBssid) return@update state
                 state.copy(selectedDetails = active.copy(manufacturer = resolved))
             }
+        }
+    }
+
+    fun saveDetailsBaseline() {
+        val details = _uiState.value.selectedDetails ?: return
+        when (
+            val result = createScanBaseline(
+                network = details.network,
+                fresh = details.fresh,
+                statusMessage = details.statusMessage,
+                duplicateCount = details.duplicateCount,
+                missingInLatestScan = details.missingInLatestScan,
+                nowElapsedMs = elapsedRealtimeProvider()
+            )
+        ) {
+            is SaveBaselineResult.Saved -> {
+                _uiState.update {
+                    it.copy(
+                        scanBaseline = result.baseline,
+                        baselineMissingInLatestScan = false,
+                        baselineSaveIssue = null
+                    )
+                }
+            }
+            is SaveBaselineResult.Rejected -> {
+                _uiState.update { it.copy(baselineSaveIssue = result.issue) }
+            }
+        }
+    }
+
+    fun clearBaseline() {
+        _uiState.update {
+            it.copy(
+                scanBaseline = null,
+                baselineMissingInLatestScan = false,
+                baselineSaveIssue = null
+            )
         }
     }
 
@@ -244,7 +324,7 @@ class ScannerViewModel @Inject constructor(
 
     fun dismissDetails() {
         manufacturerJob?.cancel()
-        _uiState.update { it.copy(selectedDetails = null) }
+        _uiState.update { it.copy(selectedDetails = null, baselineSaveIssue = null) }
     }
 
     fun openPinDialog(network: WifiNetwork) {

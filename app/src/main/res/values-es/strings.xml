@@ -106,6 +106,33 @@
     <string name="action_preview_summary">Previsualizar resumen privado</string>
     <string name="label_likely_manufacturer">Fabricante probable</string>
     <string name="manufacturer_locally_administered">Desconocido (administrado localmente)</string>
+    <string name="comparison_heading">Comparación antes y después</string>
+    <string name="action_save_baseline">Guardar base</string>
+    <string name="action_compare">Comparar</string>
+    <string name="action_clear_baseline">Borrar base</string>
+    <string name="baseline_saved_format">Base guardada · Visto %1$s</string>
+    <string name="baseline_saved_unknown_time">Base guardada</string>
+    <string name="baseline_missing_banner_title">Base guardada ausente</string>
+    <string name="baseline_missing_banner_body">El punto de acceso guardado no apareció en el último escaneo. Consérvalo para comparar después o bórralo.</string>
+    <string name="baseline_save_ambiguous">No se puede guardar la base: Android no proporcionó un BSSID válido sin redactar.</string>
+    <string name="baseline_save_not_fresh">No se puede guardar la base desde una observación en caché o sin verificar. Realiza un escaneo reciente.</string>
+    <string name="baseline_save_missing">No se puede guardar la base: este punto de acceso no apareció en el último escaneo.</string>
+    <string name="baseline_save_duplicate">No se puede guardar la base: varias entradas informaron este BSSID.</string>
+    <string name="compare_no_baseline">Guarda primero una observación reciente para comparar cambios después.</string>
+    <string name="compare_ambiguous">No se puede comparar: Android no proporcionó un BSSID válido sin redactar.</string>
+    <string name="compare_different_ap">El punto de acceso seleccionado difiere de la base guardada. La base se conserva.</string>
+    <string name="compare_different_ap_same_ssid">Otro punto de acceso con el mismo nombre. La coincidencia usa BSSID, no el nombre. La base se conserva.</string>
+    <string name="compare_missing_in_scan">El punto de acceso guardado no apareció en el último escaneo. La base se conserva.</string>
+    <string name="compare_duplicate">Varias entradas informaron este BSSID en el último escaneo; la comparación es ambigua.</string>
+    <string name="compare_cached">La última observación está en caché o sin verificar. Realiza un escaneo reciente para comparar.</string>
+    <string name="compare_not_newer">Aún no hay una observación más reciente. Escanea de nuevo tras completarse una lectura nueva.</string>
+    <string name="compare_times_format">Base %1$s → Actual %2$s</string>
+    <string name="compare_changed_badge">Cambió</string>
+    <string name="compare_wps_observed">Observado</string>
+    <string name="compare_wps_not_observed">No observado</string>
+    <string name="compare_signal_delta_format">Diferencia: %1$s dB</string>
+    <string name="compare_value_pair_format">%1$s → %2$s</string>
+    <string name="compare_disclaimer">La señal fluctúa entre escaneos. Los valores de seguridad y WPS reflejan lo anunciado en el escaneo, no una prueba de conexión.</string>
 
     <!-- Connection Progress Screen -->
     <string name="wps_connection">Conexión WPS</string>
