@@ -13,9 +13,9 @@
 [![Privacy](https://img.shields.io/badge/Privacy-Local%20%7C%20Zero%20Telemetry-success.svg)](PRIVACY_POLICY.md)
 [![Purpose](https://img.shields.io/badge/Purpose-Wi--Fi%20Security%20Testing%20Only-red.svg)](TERMS_AND_CONDITIONS.md)
 
-**[Download WPS/A Tester v1.0.1 for Android](https://github.com/DevBehindYou/WPS-A-WiFi-Tester-V2.0/releases/download/v1.0.1/WPS-A-Tester-v1.0.1.apk)** · 1.67 MiB · Android 7.0 or later
+**[Download WPS/A Tester v1.1.0 for Android](https://github.com/DevBehindYou/WPS-A-WiFi-Tester-V2.0/releases/download/v1.1.0/WPS-A-Tester-v1.1.0.apk)** · 2.18 MiB · Android 7.0 or later
 
-[GitHub release](https://github.com/DevBehindYou/WPS-A-WiFi-Tester-V2.0/releases/tag/v1.0.1) · [Release notes](RELEASE_NOTES.md) · [SHA256SUMS.txt](https://github.com/DevBehindYou/WPS-A-WiFi-Tester-V2.0/releases/download/v1.0.1/SHA256SUMS.txt) · [Device test results](docs/V1.0.1-VERIFICATION.md)
+[GitHub release](https://github.com/DevBehindYou/WPS-A-WiFi-Tester-V2.0/releases/tag/v1.1.0) · [Release notes](RELEASE_NOTES.md) · [SHA256SUMS.txt](https://github.com/DevBehindYou/WPS-A-WiFi-Tester-V2.0/releases/download/v1.1.0/SHA256SUMS.txt) · [Wireshark source archive](https://github.com/DevBehindYou/WPS-A-WiFi-Tester-V2.0/releases/download/v1.1.0/wireshark-manuf-2026-12-25.gz)
 
 <p align="center">
   <b>WPS/A Tester</b> is a high-performance, open-source Android security diagnostic utility engineered natively with <b>Jetpack Compose</b> and <b>Material 3</b>. It is designed specifically for system administrators, network engineers, and security researchers to audit Wi-Fi Protected Setup (WPS) implementations, verify router push-button configurations, and diagnose wireless networking subsystems. Nearby Wi-Fi scanning works without root using Android permissions, while some advanced diagnostics and authorized WPS operations depend on device support and root access.
@@ -25,15 +25,15 @@
 
 </div>
 
-## Install or update to v1.0.1
+## Install or update to v1.1.0
 
-Compare the downloaded APK’s SHA-256 with the value below before installing. If you already have the official v1.0.0 installed, open the verified APK and choose **Update** to keep your settings. The debug app installs separately.
+Compare the downloaded APK’s SHA-256 with the value below before installing. If you already have the official v1.0.1 installed, open the verified APK and choose **Update** to keep your settings. The debug app installs separately.
 
 ```text
-9cf085e8e10838a41118c4a2f3d6dd335fa6f7664aff867eafb42221a63a8457
+1d86a10aaea4e7301cf468292d7bd6604df07b8ac58aec35c71cb893d1521d03
 ```
 
-The signed update kept the selected theme on a Xiaomi 23076RN4BI running Android 14. We checked startup, Settings, the new **Developer** dialog and Logs. See the [verification report](docs/V1.0.1-VERIFICATION.md) for the full test scope and [checksum instructions](docs/RELEASE_SIGNING.md#verify-a-downloaded-apk).
+The signed update from v1.0.1 retained the Light theme on a Xiaomi 23076RN4BI running Android 14. We checked startup, Settings, Developer, Logs, Access Point Details, and the private summary preview. [v1.1.0 verification](RELEASE_NOTES.md#v110-verification)
 
 ---
 
@@ -71,17 +71,17 @@ I’m [Ashutosh Sharma (DevBehindYou)](https://www.devbehindyou.com), the indepe
 
 Contributions are optional. You can also [report a compatibility issue](https://github.com/DevBehindYou/WPS-A-WiFi-Tester-V2.0/issues/new) with your phone model, Android version, app version, and what you expected to see. Please leave out network names, hardware addresses, PINs, passwords, and raw logs.
 
-> **v1.1.0 is in development.** Work starts with read-only access point details from Android scan results. v1.2.0 through v1.3.1 are planned as follow-up releases. No release dates are scheduled. [Share feedback or request a feature](https://github.com/DevBehindYou/WPS-A-WiFi-Tester-V2.0/issues/new).
+> **v1.1.0 is released.** v1.2.0 through v1.3.1 are planned as follow-up releases. No release dates are scheduled. [Share feedback or request a feature](https://github.com/DevBehindYou/WPS-A-WiFi-Tester-V2.0/issues/new).
 
 ### v1.1.0 — Router details and security modes
 
 *My router offers WPA3. Which mode did my phone actually use?*
 
-| Proposed feature | What you could check |
+| Included in v1.1.0 | What you can check |
 | --- | --- |
 | Router details without root | See the selected access point’s band, channel, channel width, signal and last observation in one place. |
 | Advertised vs. connected security | Compare the modes offered by your router with the mode Android reports for your current connection, including WPA2/WPA3 transition networks. |
-| WPS compatibility | See separate results for the router’s advertisement, the phone’s capabilities and the outcome of an authorized session. |
+| WPS compatibility | See what the scan observed and what device evidence is available. The read-only detail view reports the session outcome as unavailable. |
 | Device compatibility guide | Find out whether a missing result comes from permissions, an Android limitation or unavailable device support. |
 | Offline vendor lookup | Identify a likely manufacturer from a local reference list when available, with an explicit unknown state. |
 | Private diagnostic summaries | Preview and share a short report that excludes credentials and network identifiers. |
