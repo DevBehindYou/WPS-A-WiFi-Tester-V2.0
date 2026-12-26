@@ -214,24 +214,28 @@ class SignalHistoryTest {
     }
 
     @Test fun stopFreezesHistoryResumeKeepsReadingsAndTargetChangeClearsOldTarget() {
-        var state = (startOrResumeSignalHistory(
+        // Initial Start behavior records a valid fresh reading immediately.
+        val state = (startOrResumeSignalHistory(
             existing = null,
             network = ap(bssid = "AA:BB:CC:DD:EE:10", rssi = -60, seenAtMs = 10_000L),
             fresh = true,
             statusMessage = "Scan complete.",
             duplicateCount = 1,
             missingInLatestScan = false,
-            nowElapsedMs = 11_000L
+            nowElapsedMs = 10_500L
         ) as SignalHistoryStartResult.Started).state
+        assertEquals(listOf(SignalReading(-60, 10_000L)), state.readings)
 
+        // Stop freezes history; a 20 s scan taken while stopped is ignored.
         val stopped = state.copy(isTracking = false, lastEvent = SignalHistoryEvent.STOPPED)
-        val ignored = recordSignalHistoryScan(stopped, listOf(ap(rssi = -45, seenAtMs = 20_000L)), emptyMap(), true, "Scan complete.", 21_000L)
+        val scanAt20 = ap(bssid = "aa:bb:cc:dd:ee:10", rssi = -45, seenAtMs = 20_000L)
+        val ignored = recordSignalHistoryScan(stopped, listOf(scanAt20), emptyMap(), true, "Scan complete.", 20_500L)
         assertEquals(stopped, ignored)
 
-        // Resuming on the same AP preserves prior reading and appends the newer one.
+        // Resume at 21 s preserves the 10 s reading, does NOT backfill 20 s, and records a Pause break.
         val resumed = (startOrResumeSignalHistory(
             existing = stopped,
-            network = ap(bssid = "aa:bb:cc:dd:ee:10", rssi = -63, seenAtMs = 20_000L),
+            network = scanAt20,
             fresh = true,
             statusMessage = "Scan complete.",
             duplicateCount = 1,
@@ -239,21 +243,50 @@ class SignalHistoryTest {
             nowElapsedMs = 21_000L
         ) as SignalHistoryStartResult.Started).state
         assertTrue(resumed.isTracking)
-        assertEquals(2, resumed.readings.size)
+        assertEquals(SignalHistoryEvent.WAITING, resumed.lastEvent)
+        assertEquals(listOf(SignalReading(-60, 10_000L)), resumed.readings)
+        assertEquals(listOf(21_000L), resumed.pauseTimestampsMs)
+        assertTrue(resumed.missingTimestampsMs.isEmpty())
 
-        // Switching target clears the previous target's readings and gaps.
+        // Re-delivering the 20 s reading after resuming at 21 s is rejected.
+        val rejectedStale = recordSignalHistoryScan(resumed, listOf(scanAt20), emptyMap(), true, "Scan complete.", 22_000L)
+        assertEquals(SignalHistoryEvent.NOT_NEWER, rejectedStale.lastEvent)
+        assertEquals(listOf(SignalReading(-60, 10_000L)), rejectedStale.readings)
+
+        // Fresh reading at 30 s is recorded; only 10 s and 30 s remain, separated by a Pause marker (distinct from Missing).
+        val after30 = recordSignalHistoryScan(
+            resumed,
+            listOf(ap(bssid = "aa:bb:cc:dd:ee:10", rssi = -63, seenAtMs = 30_000L)),
+            emptyMap(),
+            true,
+            "Scan complete.",
+            30_500L
+        )
+        assertEquals(SignalHistoryEvent.RECORDED, after30.lastEvent)
+        assertEquals(
+            listOf(SignalReading(-60, 10_000L), SignalReading(-63, 30_000L)),
+            after30.readings
+        )
+        val timeline = after30.timelineAscending()
+        assertEquals(3, timeline.size)
+        assertEquals(SignalReading(-60, 10_000L), (timeline[0] as SignalTimelineItem.Reading).reading)
+        assertEquals(21_000L, (timeline[1] as SignalTimelineItem.Pause).timestampMs)
+        assertEquals(SignalReading(-63, 30_000L), (timeline[2] as SignalTimelineItem.Reading).reading)
+
+        // Switching target clears the previous target's readings, gaps, and pauses.
         val switched = (startOrResumeSignalHistory(
-            existing = resumed,
-            network = ap(bssid = "AA:BB:CC:DD:EE:20", rssi = -72, seenAtMs = 30_000L),
+            existing = after30,
+            network = ap(bssid = "AA:BB:CC:DD:EE:20", rssi = -72, seenAtMs = 35_000L),
             fresh = true,
             statusMessage = "Scan complete.",
             duplicateCount = 1,
             missingInLatestScan = false,
-            nowElapsedMs = 31_000L
+            nowElapsedMs = 35_500L
         ) as SignalHistoryStartResult.Started).state
         assertEquals("aa:bb:cc:dd:ee:20", switched.normalizedBssid)
-        assertEquals(listOf(SignalReading(-72, 30_000L)), switched.readings)
+        assertEquals(listOf(SignalReading(-72, 35_000L)), switched.readings)
         assertTrue(switched.missingTimestampsMs.isEmpty())
+        assertTrue(switched.pauseTimestampsMs.isEmpty())
 
         // Private summary stays completely free of history terms or identifiers.
         val summary = formatPrivateDiagnosticSummary(

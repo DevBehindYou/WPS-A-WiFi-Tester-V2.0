@@ -81,6 +81,7 @@ data class ScannerUiState(
     val baselineSaveIssue: BaselineSaveIssue? = null,
     val signalHistory: SignalHistoryState? = null,
     val signalHistoryStartIssue: SignalHistoryStartIssue? = null,
+    val historyTargetMissingInLatestScan: Boolean = false,
     val showPinDialog: Boolean = false,
     val showWpsProgressDialog: Boolean = false,
     val methods: WpsCapabilities? = null,
@@ -156,6 +157,7 @@ class ScannerViewModel @Inject constructor(
                 baselineSaveIssue = if (hasPermission) it.baselineSaveIssue else null,
                 signalHistory = if (hasPermission) it.signalHistory else null,
                 signalHistoryStartIssue = if (hasPermission) it.signalHistoryStartIssue else null,
+                historyTargetMissingInLatestScan = if (hasPermission) it.historyTargetMissingInLatestScan else false,
                 showPinDialog = false
             )
         }
@@ -185,6 +187,23 @@ class ScannerViewModel @Inject constructor(
                 val baselineMissing = nextBaseline != null && scan.networks.none { candidate ->
                     normalizeValidBssid(candidate.bssid) == nextBaseline.normalizedBssid
                 }
+                val nextHistory = if (scan.needsPermission) {
+                    null
+                } else {
+                    it.signalHistory?.let { history ->
+                        recordSignalHistoryScan(
+                            state = history,
+                            networks = scan.networks,
+                            scanDuplicateCounts = scan.duplicateCounts,
+                            fresh = scan.fresh,
+                            statusMessage = scan.message,
+                            nowElapsedMs = elapsedRealtimeProvider()
+                        )
+                    }
+                }
+                val historyMissing = nextHistory != null && scan.networks.none { candidate ->
+                    normalizeValidBssid(candidate.bssid) == nextHistory.normalizedBssid
+                }
                 it.copy(
                     networks = scan.networks,
                     scanDuplicateCounts = if (scan.needsPermission) emptyMap() else scan.duplicateCounts,
@@ -192,27 +211,20 @@ class ScannerViewModel @Inject constructor(
                     isScanning = false,
                     fresh = scan.fresh,
                     needsPermission = scan.needsPermission,
-                    selectedDetails = updateSelectedDetails(
-                        it.selectedDetails, scan.networks, scan.duplicateCounts, scan.fresh, scan.message
-                    ),
+                    selectedNetworkForSheet = if (scan.needsPermission) null else it.selectedNetworkForSheet,
+                    selectedDetails = if (scan.needsPermission) {
+                        null
+                    } else {
+                        updateSelectedDetails(
+                            it.selectedDetails, scan.networks, scan.duplicateCounts, scan.fresh, scan.message
+                        )
+                    },
                     selectedOverlap = if (scan.needsPermission) null else it.selectedOverlap,
                     scanBaseline = nextBaseline,
                     baselineMissingInLatestScan = baselineMissing,
                     baselineSaveIssue = if (scan.needsPermission) null else it.baselineSaveIssue,
-                    signalHistory = if (scan.needsPermission) {
-                        null
-                    } else {
-                        it.signalHistory?.let { history ->
-                            recordSignalHistoryScan(
-                                state = history,
-                                networks = scan.networks,
-                                scanDuplicateCounts = scan.duplicateCounts,
-                                fresh = scan.fresh,
-                                statusMessage = scan.message,
-                                nowElapsedMs = elapsedRealtimeProvider()
-                            )
-                        }
-                    },
+                    signalHistory = nextHistory,
+                    historyTargetMissingInLatestScan = historyMissing,
                     signalHistoryStartIssue = if (scan.needsPermission) null else it.signalHistoryStartIssue
                 )
             }
@@ -371,6 +383,18 @@ class ScannerViewModel @Inject constructor(
 
     fun startSignalHistory() {
         val state = _uiState.value
+        if (!wifiScanner.permitted() || state.needsPermission) {
+            _uiState.update {
+                it.copy(
+                    selectedDetails = null,
+                    selectedNetworkForSheet = null,
+                    signalHistory = null,
+                    signalHistoryStartIssue = null,
+                    historyTargetMissingInLatestScan = false
+                )
+            }
+            return
+        }
         val details = state.selectedDetails ?: return
         when (
             val result = startOrResumeSignalHistory(
@@ -384,9 +408,13 @@ class ScannerViewModel @Inject constructor(
             )
         ) {
             is SignalHistoryStartResult.Started -> {
+                val targetMissing = state.networks.none { candidate ->
+                    normalizeValidBssid(candidate.bssid) == result.state.normalizedBssid
+                }
                 _uiState.update {
                     it.copy(
                         signalHistory = result.state,
+                        historyTargetMissingInLatestScan = targetMissing,
                         signalHistoryStartIssue = null
                     )
                 }
@@ -414,6 +442,7 @@ class ScannerViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 signalHistory = null,
+                historyTargetMissingInLatestScan = false,
                 signalHistoryStartIssue = null
             )
         }

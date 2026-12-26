@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -36,6 +38,87 @@ import com.wpsa.tester.wifi.SignalTimelineItem
 import com.wpsa.tester.wifi.normalizeValidBssid
 
 private const val MAX_RECENT_HISTORY_ROWS = 5
+
+@Composable
+fun TrackedHistoryMissingBanner(
+    isTracking: Boolean,
+    onStop: () -> Unit,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val stackButtons = LocalDensity.current.fontScale >= 1.2f
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.history_missing_banner_title),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onTertiaryContainer
+            )
+            Text(
+                text = stringResource(
+                    if (isTracking) R.string.history_missing_banner_body_tracking
+                    else R.string.history_missing_banner_body_stopped
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onTertiaryContainer
+            )
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                if (stackButtons || maxWidth < 260.dp) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (isTracking) {
+                            OutlinedButton(
+                                onClick = onStop,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(stringResource(R.string.action_stop_history))
+                            }
+                        }
+                        TextButton(
+                            onClick = onClear,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(stringResource(R.string.action_clear_history))
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (isTracking) {
+                            OutlinedButton(
+                                onClick = onStop,
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                            ) {
+                                Text(stringResource(R.string.action_stop_history))
+                            }
+                        }
+                        TextButton(
+                            onClick = onClear,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            Text(stringResource(R.string.action_clear_history))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 fun SignalHistorySection(
@@ -176,11 +259,13 @@ private fun SignalHistoryCard(history: SignalHistoryState) {
     }
 
     val rangeSummary = if (minRssi != null && maxRssi != null && latestRssi != null) {
-        stringResource(R.string.history_chart_accessibility_with_values,
+        stringResource(
+            R.string.history_chart_accessibility_with_values,
             trackingText,
             history.readings.size,
             MAX_SIGNAL_HISTORY_READINGS,
             history.missingTimestampsMs.size,
+            history.pauseTimestampsMs.size,
             latestRssi,
             minRssi,
             maxRssi,
@@ -190,7 +275,8 @@ private fun SignalHistoryCard(history: SignalHistoryState) {
         stringResource(
             R.string.history_chart_accessibility_empty,
             trackingText,
-            history.missingTimestampsMs.size
+            history.missingTimestampsMs.size,
+            history.pauseTimestampsMs.size
         )
     }
 
@@ -204,12 +290,22 @@ private fun SignalHistoryCard(history: SignalHistoryState) {
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = stringResource(
-                    R.string.history_counts_format,
-                    history.readings.size,
-                    MAX_SIGNAL_HISTORY_READINGS,
-                    history.missingTimestampsMs.size
-                ),
+                text = if (history.pauseTimestampsMs.isEmpty()) {
+                    stringResource(
+                        R.string.history_counts_format,
+                        history.readings.size,
+                        MAX_SIGNAL_HISTORY_READINGS,
+                        history.missingTimestampsMs.size
+                    )
+                } else {
+                    stringResource(
+                        R.string.history_counts_with_pauses_format,
+                        history.readings.size,
+                        MAX_SIGNAL_HISTORY_READINGS,
+                        history.missingTimestampsMs.size,
+                        history.pauseTimestampsMs.size
+                    )
+                },
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -223,8 +319,10 @@ private fun SignalHistoryCard(history: SignalHistoryState) {
             if (timeline.isNotEmpty() && originMs != null && latestMs != null) {
                 val lineColor = MaterialTheme.colorScheme.primary
                 val gapColor = MaterialTheme.colorScheme.error
+                val pauseColor = MaterialTheme.colorScheme.onSurfaceVariant
                 val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                 val dashEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 5f), 0f)
+                val dotEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 6f), 0f)
 
                 Box(
                     modifier = Modifier
@@ -300,6 +398,22 @@ private fun SignalHistoryCard(history: SignalHistoryState) {
                                     drawLine(gapColor, Offset(x - cross, cy - cross), Offset(x + cross, cy + cross), 1.5.dp.toPx())
                                     drawLine(gapColor, Offset(x - cross, cy + cross), Offset(x + cross, cy - cross), 1.5.dp.toPx())
                                 }
+                                is SignalTimelineItem.Pause -> {
+                                    prevReadingPoint = null
+                                    val x = xFor(item.timestampMs)
+                                    drawLine(
+                                        color = pauseColor,
+                                        start = Offset(x, padTop),
+                                        end = Offset(x, padTop + plotH),
+                                        strokeWidth = 1.5.dp.toPx(),
+                                        pathEffect = dotEffect
+                                    )
+                                    val halfGap = 2.5.dp.toPx()
+                                    val barTop = padTop + 1.dp.toPx()
+                                    val barBottom = padTop + 9.dp.toPx()
+                                    drawLine(pauseColor, Offset(x - halfGap, barTop), Offset(x - halfGap, barBottom), 2.dp.toPx())
+                                    drawLine(pauseColor, Offset(x + halfGap, barTop), Offset(x + halfGap, barBottom), 2.dp.toPx())
+                                }
                             }
                         }
                     }
@@ -345,6 +459,17 @@ private fun SignalHistoryCard(history: SignalHistoryState) {
                                 text = label,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.semantics {
+                                    contentDescription = label
+                                }
+                            )
+                        }
+                        is SignalTimelineItem.Pause -> {
+                            val label = stringResource(R.string.history_entry_pause_format, elapsedSec)
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.semantics {
                                     contentDescription = label
                                 }

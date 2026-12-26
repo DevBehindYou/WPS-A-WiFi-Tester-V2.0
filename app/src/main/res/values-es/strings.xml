@@ -185,13 +185,18 @@
     <string name="history_event_invalid_rssi">Se omitió una observación con intensidad de señal no válida.</string>
     <string name="history_event_stopped">Seguimiento detenido. Las lecturas visibles se conservan hasta borrarlas.</string>
     <string name="history_counts_format">Lecturas: %1$d/%2$d · Ausencias: %3$d</string>
+    <string name="history_counts_with_pauses_format">Lecturas: %1$d/%2$d · Ausencias: %3$d · Pausas: %4$d</string>
     <string name="history_axis_dbm_range">%1$d a %2$d dBm</string>
     <string name="history_axis_elapsed_span">Lapso: +%1$d s</string>
     <string name="history_entry_reading_format">%1$d dBm · +%2$d s</string>
     <string name="history_entry_missing_format">No visto (ausencia) · +%1$d s</string>
-    <string name="history_chart_accessibility_with_values">Gráfico de historial de señal, %1$s, %2$d de %3$d lecturas, %4$d ausencias, última %5$d dBm, rango %6$d a %7$d dBm, lapso %8$d s</string>
-    <string name="history_chart_accessibility_empty">Gráfico de historial de señal, %1$s, aún sin lecturas válidas, %2$d ausencias</string>
-    <string name="history_fluctuation_note">La señal fluctúa de forma natural entre escaneos. Una ausencia indica que el punto de acceso no apareció, no señal débil.</string>
+    <string name="history_entry_pause_format">En pausa (detenido) · +%1$d s</string>
+    <string name="history_chart_accessibility_with_values">Gráfico de historial de señal, %1$s, %2$d de %3$d lecturas, %4$d ausencias, %5$d pausas, última %6$d dBm, rango %7$d a %8$d dBm, lapso %9$d s</string>
+    <string name="history_chart_accessibility_empty">Gráfico de historial de señal, %1$s, aún sin lecturas válidas, %2$d ausencias, %3$d pausas</string>
+    <string name="history_missing_banner_title">Objetivo del historial ausente</string>
+    <string name="history_missing_banner_body_tracking">El punto de acceso seguido no apareció en el último escaneo. Detén o borra el historial sin volver a abrirlo.</string>
+    <string name="history_missing_banner_body_stopped">El seguimiento está detenido y el punto de acceso no apareció en el último escaneo. Borra el historial cuando termines.</string>
+    <string name="history_fluctuation_note">La señal fluctúa de forma natural entre escaneos. Una ausencia indica que el punto de acceso no apareció, no señal débil; una pausa marca cuándo se detuvo el seguimiento.</string>
 
     <!-- Connection Progress Screen -->
     <string name="wps_connection">Conexión WPS</string>

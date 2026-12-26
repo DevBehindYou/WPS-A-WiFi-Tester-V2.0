@@ -32,6 +32,8 @@ sealed class SignalTimelineItem {
     }
 
     data class Missing(override val timestampMs: Long) : SignalTimelineItem()
+
+    data class Pause(override val timestampMs: Long) : SignalTimelineItem()
 }
 
 data class SignalHistoryState(
@@ -40,27 +42,43 @@ data class SignalHistoryState(
     val startedAtElapsedMs: Long,
     val readings: List<SignalReading> = emptyList(),
     val missingTimestampsMs: List<Long> = emptyList(),
+    val pauseTimestampsMs: List<Long> = emptyList(),
+    val resumeAfterMs: Long? = null,
     val lastEvent: SignalHistoryEvent = SignalHistoryEvent.WAITING
 ) {
     val originTimeMs: Long?
-        get() {
-            val firstReading = readings.minOfOrNull { it.seenAtMs }
-            val firstMissing = missingTimestampsMs.minOrNull()
-            return listOfNotNull(firstReading, firstMissing).minOrNull()
-        }
+        get() = listOfNotNull(
+            readings.minOfOrNull { it.seenAtMs },
+            missingTimestampsMs.minOrNull(),
+            pauseTimestampsMs.minOrNull()
+        ).minOrNull()
 
     val latestTimeMs: Long?
-        get() {
-            val lastReading = readings.maxOfOrNull { it.seenAtMs }
-            val lastMissing = missingTimestampsMs.maxOrNull()
-            return listOfNotNull(lastReading, lastMissing).maxOrNull()
-        }
+        get() = listOfNotNull(
+            readings.maxOfOrNull { it.seenAtMs },
+            missingTimestampsMs.maxOrNull(),
+            pauseTimestampsMs.maxOrNull()
+        ).maxOrNull()
 
     fun timelineAscending(): List<SignalTimelineItem> {
-        val items = ArrayList<SignalTimelineItem>(readings.size + missingTimestampsMs.size)
+        val items = ArrayList<SignalTimelineItem>(
+            readings.size + missingTimestampsMs.size + pauseTimestampsMs.size
+        )
         readings.forEach { items.add(SignalTimelineItem.Reading(it)) }
         missingTimestampsMs.forEach { items.add(SignalTimelineItem.Missing(it)) }
-        return items.sortedWith(compareBy({ it.timestampMs }, { it is SignalTimelineItem.Missing }))
+        pauseTimestampsMs.forEach { items.add(SignalTimelineItem.Pause(it)) }
+        return items.sortedWith(
+            compareBy(
+                { it.timestampMs },
+                {
+                    when (it) {
+                        is SignalTimelineItem.Reading -> 0
+                        is SignalTimelineItem.Pause -> 1
+                        is SignalTimelineItem.Missing -> 2
+                    }
+                }
+            )
+        )
     }
 }
 
@@ -81,16 +99,35 @@ internal fun startOrResumeSignalHistory(
     val normalized = normalizeValidBssid(network.bssid)
         ?: return SignalHistoryStartResult.Rejected(SignalHistoryStartIssue.AMBIGUOUS_IDENTITY)
 
-    val base = if (existing != null && existing.normalizedBssid == normalized) {
-        existing.copy(isTracking = true, lastEvent = SignalHistoryEvent.WAITING)
-    } else {
-        SignalHistoryState(
-            normalizedBssid = normalized,
-            isTracking = true,
-            startedAtElapsedMs = nowElapsedMs,
-            lastEvent = SignalHistoryEvent.WAITING
+    // Resuming the same target preserves prior readings, marks a pause break, and waits for a new observation.
+    if (existing != null && existing.normalizedBssid == normalized) {
+        if (existing.isTracking) return SignalHistoryStartResult.Started(existing)
+        val nextPauses = if (nowElapsedMs > 0L && existing.pauseTimestampsMs.lastOrNull() != nowElapsedMs) {
+            (existing.pauseTimestampsMs + nowElapsedMs).takeLast(MAX_SIGNAL_HISTORY_READINGS)
+        } else {
+            existing.pauseTimestampsMs
+        }
+        val minNextSeenMs = maxOf(
+            existing.resumeAfterMs ?: 0L,
+            existing.readings.lastOrNull()?.seenAtMs ?: 0L,
+            nowElapsedMs
+        )
+        return SignalHistoryStartResult.Started(
+            existing.copy(
+                isTracking = true,
+                pauseTimestampsMs = nextPauses,
+                resumeAfterMs = minNextSeenMs,
+                lastEvent = SignalHistoryEvent.WAITING
+            )
         )
     }
+
+    val base = SignalHistoryState(
+        normalizedBssid = normalized,
+        isTracking = true,
+        startedAtElapsedMs = nowElapsedMs,
+        lastEvent = SignalHistoryEvent.WAITING
+    )
 
     val candidate = if (missingInLatestScan) null else network
     return SignalHistoryStartResult.Started(
@@ -170,7 +207,8 @@ internal fun recordSignalHistoryCandidate(
     }
 
     val latestSeen = state.readings.lastOrNull()?.seenAtMs
-    if (latestSeen != null && candidate.seenAtMs <= latestSeen) {
+    val floorTimestamp = listOfNotNull(latestSeen, state.resumeAfterMs).maxOrNull()
+    if (floorTimestamp != null && candidate.seenAtMs <= floorTimestamp) {
         return state.copy(lastEvent = SignalHistoryEvent.NOT_NEWER)
     }
 
@@ -184,10 +222,14 @@ internal fun recordSignalHistoryCandidate(
     val nextMissing = state.missingTimestampsMs
         .filter { it >= oldestRetainedMs }
         .takeLast(MAX_SIGNAL_HISTORY_READINGS)
+    val nextPauses = state.pauseTimestampsMs
+        .filter { it >= oldestRetainedMs }
+        .takeLast(MAX_SIGNAL_HISTORY_READINGS)
 
     return state.copy(
         readings = nextReadings,
         missingTimestampsMs = nextMissing,
+        pauseTimestampsMs = nextPauses,
         lastEvent = SignalHistoryEvent.RECORDED
     )
 }

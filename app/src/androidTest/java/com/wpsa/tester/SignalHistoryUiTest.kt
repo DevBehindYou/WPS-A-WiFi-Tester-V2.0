@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.platform.app.InstrumentationRegistry
 import com.wpsa.tester.ui.components.AccessPointDetailsDialog
+import com.wpsa.tester.ui.components.TrackedHistoryMissingBanner
 import com.wpsa.tester.wifi.ConnectionSecurityState
 import com.wpsa.tester.wifi.ConnectionSnapshot
 import com.wpsa.tester.wifi.SignalHistoryEvent
@@ -117,7 +118,7 @@ class SignalHistoryUiTest {
         val expectedChartLabel = context.getString(
             R.string.history_chart_accessibility_with_values,
             context.getString(R.string.history_status_tracking),
-            2, 30, 1, -95, -95, -62, 40L
+            2, 30, 1, 0, -95, -95, -62, 40L
         )
         ui.onNodeWithContentDescription(expectedChartLabel).assertExists()
         assertFalse(expectedChartLabel.contains("aa:bb:cc:dd:ee:90", ignoreCase = true))
@@ -139,16 +140,93 @@ class SignalHistoryUiTest {
             val chart = localized.getString(
                 R.string.history_chart_accessibility_with_values,
                 localized.getString(R.string.history_status_tracking),
-                2, 30, 1, -95, -95, -62, 40L
+                2, 30, 1, 1, -95, -95, -62, 40L
             )
             assertTrue("Missing '$expectedMissingWord' for $locale: $chart", chart.contains(expectedMissingWord))
             assertTrue(localized.getString(R.string.history_entry_reading_format, -62, 0L).contains("-62"))
             assertTrue(localized.getString(R.string.history_entry_missing_format, 20L).contains("20"))
+            assertTrue(localized.getString(R.string.history_entry_pause_format, 11L).contains("11"))
+            assertTrue(localized.getString(R.string.history_missing_banner_title).isNotBlank())
+            assertTrue(localized.getString(R.string.history_missing_banner_body_tracking).isNotBlank())
             assertTrue(localized.getString(R.string.history_lifetime_note).isNotBlank())
             assertTrue(localized.getString(R.string.history_fluctuation_note).isNotBlank())
             assertTrue(localized.getString(R.string.action_stop_history).isNotBlank())
             assertTrue(localized.getString(R.string.action_clear_history).isNotBlank())
         }
+    }
+
+    @Test fun rendersPauseBreakDistinctFromMissingGap() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val pausedHistory = SignalHistoryState(
+            normalizedBssid = "aa:bb:cc:dd:ee:90",
+            isTracking = true,
+            startedAtElapsedMs = 10_000L,
+            readings = listOf(
+                SignalReading(rssiDbm = -60, seenAtMs = 10_000L),
+                SignalReading(rssiDbm = -68, seenAtMs = 30_000L)
+            ),
+            missingTimestampsMs = emptyList(),
+            pauseTimestampsMs = listOf(21_000L),
+            resumeAfterMs = 21_000L,
+            lastEvent = SignalHistoryEvent.RECORDED
+        )
+
+        ui.setContent {
+            AccessPointDetailsDialog(
+                network = syntheticAp("AA:BB:CC:DD:EE:90"),
+                fresh = true,
+                statusMessage = "Scan complete.",
+                connection = ConnectionSnapshot(ConnectionSecurityState.Disconnected),
+                signalHistory = pausedHistory,
+                onRefreshConnection = {},
+                onDismiss = {}
+            )
+        }
+
+        ui.onNodeWithText(context.getString(R.string.history_counts_with_pauses_format, 2, 30, 0, 1))
+            .performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText(context.getString(R.string.history_entry_pause_format, 11L))
+            .performScrollTo().assertIsDisplayed()
+        val expectedChartLabel = context.getString(
+            R.string.history_chart_accessibility_with_values,
+            context.getString(R.string.history_status_tracking),
+            2, 30, 0, 1, -68, -68, -60, 20L
+        )
+        ui.onNodeWithContentDescription(expectedChartLabel).assertExists()
+    }
+
+    @Test fun missingBannerShowsNoIdentifiersAndFiresStopAndClearControls() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        var bannerStops = 0
+        var bannerClears = 0
+        val trackingState = androidx.compose.runtime.mutableStateOf(true)
+
+        ui.setContent {
+            TrackedHistoryMissingBanner(
+                isTracking = trackingState.value,
+                onStop = {
+                    bannerStops += 1
+                    trackingState.value = false
+                },
+                onClear = { bannerClears += 1 }
+            )
+        }
+
+        val title = context.getString(R.string.history_missing_banner_title)
+        val bodyTracking = context.getString(R.string.history_missing_banner_body_tracking)
+        ui.onNodeWithText(title).assertIsDisplayed()
+        ui.onNodeWithText(bodyTracking).assertIsDisplayed()
+        assertFalse(title.contains("BSSID", ignoreCase = true))
+        assertFalse(bodyTracking.contains("BSSID", ignoreCase = true))
+        assertFalse(bodyTracking.contains("HistoryTestAP", ignoreCase = true))
+
+        ui.onNodeWithText(context.getString(R.string.action_stop_history)).performClick()
+        assertEquals(1, bannerStops)
+        ui.onNodeWithText(context.getString(R.string.action_stop_history)).assertDoesNotExist()
+        ui.onNodeWithText(context.getString(R.string.history_missing_banner_body_stopped)).assertIsDisplayed()
+
+        ui.onNodeWithText(context.getString(R.string.action_clear_history)).performClick()
+        assertEquals(1, bannerClears)
     }
 
     @Test fun compactLargeTextLayoutKeepsHistoryControlsAndLabelsReadable() {

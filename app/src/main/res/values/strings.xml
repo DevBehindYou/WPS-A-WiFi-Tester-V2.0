@@ -185,13 +185,18 @@
     <string name="history_event_invalid_rssi">Ignored observation with invalid signal strength.</string>
     <string name="history_event_stopped">Tracking stopped. Existing readings stay visible until cleared.</string>
     <string name="history_counts_format">Readings: %1$d/%2$d · Missing: %3$d</string>
+    <string name="history_counts_with_pauses_format">Readings: %1$d/%2$d · Missing: %3$d · Pauses: %4$d</string>
     <string name="history_axis_dbm_range">%1$d to %2$d dBm</string>
     <string name="history_axis_elapsed_span">Span: +%1$d s</string>
     <string name="history_entry_reading_format">%1$d dBm · +%2$d s</string>
     <string name="history_entry_missing_format">Not seen (gap) · +%1$d s</string>
-    <string name="history_chart_accessibility_with_values">Signal history chart, %1$s, %2$d of %3$d readings, %4$d missing gaps, latest %5$d dBm, range %6$d to %7$d dBm, elapsed span %8$d s</string>
-    <string name="history_chart_accessibility_empty">Signal history chart, %1$s, no valid readings yet, %2$d missing gaps</string>
-    <string name="history_fluctuation_note">Signal strength fluctuates naturally between scans. A missing gap means the access point was absent, not weak.</string>
+    <string name="history_entry_pause_format">Paused (tracking off) · +%1$d s</string>
+    <string name="history_chart_accessibility_with_values">Signal history chart, %1$s, %2$d of %3$d readings, %4$d missing gaps, %5$d pauses, latest %6$d dBm, range %7$d to %8$d dBm, elapsed span %9$d s</string>
+    <string name="history_chart_accessibility_empty">Signal history chart, %1$s, no valid readings yet, %2$d missing gaps, %3$d pauses</string>
+    <string name="history_missing_banner_title">Tracked signal history target absent</string>
+    <string name="history_missing_banner_body_tracking">The tracked access point was not seen in the latest scan. Stop or clear history without reopening it.</string>
+    <string name="history_missing_banner_body_stopped">Tracking is stopped and the access point was not seen in the latest scan. Clear history when finished.</string>
+    <string name="history_fluctuation_note">Signal strength fluctuates naturally between scans. A missing gap means the access point was absent, not weak; a pause marks when tracking was stopped.</string>
 
     <!-- Connection Progress Screen -->
     <string name="wps_connection">WPS Connection</string>

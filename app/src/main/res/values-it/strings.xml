@@ -185,13 +185,18 @@
     <string name="history_event_invalid_rssi">Osservazione con potenza del segnale non valida ignorata.</string>
     <string name="history_event_stopped">Monitoraggio fermato. Le letture restano visibili finché non vengono cancellate.</string>
     <string name="history_counts_format">Letture: %1$d/%2$d · Assenze: %3$d</string>
+    <string name="history_counts_with_pauses_format">Letture: %1$d/%2$d · Assenze: %3$d · Pause: %4$d</string>
     <string name="history_axis_dbm_range">Da %1$d a %2$d dBm</string>
     <string name="history_axis_elapsed_span">Intervallo: +%1$d s</string>
     <string name="history_entry_reading_format">%1$d dBm · +%2$d s</string>
     <string name="history_entry_missing_format">Non visto (assenza) · +%1$d s</string>
-    <string name="history_chart_accessibility_with_values">Grafico cronologia segnale, %1$s, %2$d di %3$d letture, %4$d assenze, ultima %5$d dBm, intervallo da %6$d a %7$d dBm, durata %8$d s</string>
-    <string name="history_chart_accessibility_empty">Grafico cronologia segnale, %1$s, nessuna lettura valida, %2$d assenze</string>
-    <string name="history_fluctuation_note">Il segnale oscilla naturalmente tra le scansioni. Un’assenza indica che il punto di accesso non è stato rilevato, non segnale debole.</string>
+    <string name="history_entry_pause_format">In pausa (fermo) · +%1$d s</string>
+    <string name="history_chart_accessibility_with_values">Grafico cronologia segnale, %1$s, %2$d di %3$d letture, %4$d assenze, %5$d pause, ultima %6$d dBm, intervallo da %7$d a %8$d dBm, durata %9$d s</string>
+    <string name="history_chart_accessibility_empty">Grafico cronologia segnale, %1$s, nessuna lettura valida, %2$d assenze, %3$d pause</string>
+    <string name="history_missing_banner_title">Bersaglio della cronologia assente</string>
+    <string name="history_missing_banner_body_tracking">Il punto di accesso monitorato non compare nell’ultima scansione. Ferma o cancella la cronologia senza riaprirlo.</string>
+    <string name="history_missing_banner_body_stopped">Il monitoraggio è fermo e il punto di accesso non compare nell’ultima scansione. Cancella la cronologia quando hai finito.</string>
+    <string name="history_fluctuation_note">Il segnale oscilla naturalmente tra le scansioni. Un’assenza indica che il punto di accesso non è stato rilevato, non segnale debole; una pausa indica quando il monitoraggio è stato fermato.</string>
 
     <!-- Connection Progress Screen -->
     <string name="wps_connection">Connessione WPS</string>
