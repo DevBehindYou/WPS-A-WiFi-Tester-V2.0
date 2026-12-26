@@ -5,8 +5,14 @@ import android.net.wifi.ScanResult
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -16,6 +22,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.platform.app.InstrumentationRegistry
 import com.wpsa.tester.ui.components.MultiBandComparisonDialog
+import com.wpsa.tester.wifi.OVERLAP_CHANNEL_WIDTH_320MHZ
 import com.wpsa.tester.wifi.WifiNetwork
 import com.wpsa.tester.wifi.wifiChannelNumber
 import org.junit.Assert.assertEquals
@@ -105,9 +112,37 @@ class MultiBandComparisonUiTest {
         }
 
         ui.onNodeWithText(context.getString(R.string.cached_result_heading)).performScrollTo().assertIsDisplayed()
+        val hasRadioRole = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+        val slotA1Label = context.getString(
+            R.string.multiband_candidate_accessibility,
+            context.getString(R.string.multiband_slot_a),
+            1, "SharedName", context.getString(R.string.band_2_4_ghz), "6",
+            context.getString(R.string.overlap_cached_label)
+        )
+        val slotA2Label = context.getString(
+            R.string.multiband_candidate_accessibility,
+            context.getString(R.string.multiband_slot_a),
+            2, "SharedName", context.getString(R.string.band_5_ghz), "36",
+            context.getString(R.string.overlap_cached_label)
+        )
+        val slotB2Label = context.getString(
+            R.string.multiband_candidate_accessibility,
+            context.getString(R.string.multiband_slot_b),
+            2, "SharedName", context.getString(R.string.band_5_ghz), "36",
+            context.getString(R.string.overlap_cached_label)
+        )
+
+        // Verify unselected state & RadioButton role before selection.
+        ui.onNodeWithContentDescription(slotA1Label).assert(hasRadioRole).assertIsNotSelected()
+        ui.onNodeWithContentDescription(slotA2Label).assert(hasRadioRole).assertIsNotSelected()
+        ui.onNodeWithContentDescription(slotB2Label).assert(hasRadioRole).assertIsNotSelected()
+
         // Explicit selection in Slot A (#1) and Slot B (#2).
-        ui.onAllNodesWithText("SharedName")[0].performScrollTo().performClick()
-        ui.onAllNodesWithText("SharedName")[3].performScrollTo().performClick()
+        ui.onNodeWithContentDescription(slotA1Label).performScrollTo().performClick()
+        ui.onNodeWithContentDescription(slotB2Label).performScrollTo().performClick()
+        ui.onNodeWithContentDescription(slotA1Label).assertIsSelected()
+        ui.onNodeWithContentDescription(slotA2Label).assertIsNotSelected()
+        ui.onNodeWithContentDescription(slotB2Label).assertIsSelected()
 
         ui.onNodeWithText(context.getString(R.string.multiband_same_name_notice)).performScrollTo().assertIsDisplayed()
         ui.onNodeWithText(context.getString(R.string.compare_signal_delta_format, "+12")).performScrollTo().assertIsDisplayed()
@@ -125,10 +160,75 @@ class MultiBandComparisonUiTest {
         ui.onNodeWithText("AA:BB:CC:DD:EE:01").assertDoesNotExist()
         ui.onNodeWithText("AA:BB:CC:DD:EE:02").assertDoesNotExist()
 
+        // Tap-to-deselect Slot A (#1) clears its selection state and comparison.
+        ui.onNodeWithContentDescription(slotA1Label).performScrollTo().performClick()
+        ui.onNodeWithContentDescription(slotA1Label).assertIsNotSelected()
+        ui.onNodeWithContentDescription(slotB2Label).assertIsSelected()
+        ui.onNodeWithText(context.getString(R.string.multiband_issue_select_two)).performScrollTo().assertIsDisplayed()
+
+        // Re-select Slot A (#1), then Reset clears both slots.
+        ui.onNodeWithContentDescription(slotA1Label).performScrollTo().performClick()
+        ui.onNodeWithContentDescription(slotA1Label).assertIsSelected()
         ui.onNodeWithText(context.getString(R.string.action_reset_selection)).performClick()
         assertEquals(null, first)
         assertEquals(null, second)
+        ui.onNodeWithContentDescription(slotA1Label).assertIsNotSelected()
+        ui.onNodeWithContentDescription(slotB2Label).assertIsNotSelected()
         ui.onNodeWithText(context.getString(R.string.multiband_issue_select_two)).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun renderedUnknownValuesSuppressDifferenceBadgesForUnmappedAndImpossibleWidths() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val unknown = context.getString(R.string.unknown)
+        val apBad24 = syntheticAp(
+            ssid = "Unmapped24", bssid = "AA:BB:CC:DD:EE:41", frequency = 2413,
+            security = "Unknown", rssi = 0, width = ScanResult.CHANNEL_WIDTH_80MHZ, seenAtMs = 0L
+        )
+        val apBad5 = syntheticAp(
+            ssid = "BadWidth5", bssid = "AA:BB:CC:DD:EE:42", frequency = 5180,
+            security = "WPA2", rssi = -58, width = OVERLAP_CHANNEL_WIDTH_320MHZ, seenAtMs = 15_000L
+        ).copy(isWpsAvailable = true)
+
+        ui.setContent {
+            MultiBandComparisonDialog(
+                networks = listOf(apBad24, apBad5),
+                duplicateCounts = emptyMap(),
+                fresh = true,
+                statusMessage = "Scan complete.",
+                firstRowNumber = 1,
+                secondRowNumber = 2,
+                onSelectFirst = {},
+                onSelectSecond = {},
+                onReset = {},
+                onDismiss = {},
+                nowElapsedMs = 20_000L,
+                sdkInt = 34
+            )
+        }
+
+        ui.onNodeWithText(context.getString(R.string.multiband_result_heading)).performScrollTo().assertIsDisplayed()
+        // Only WPS differs (false vs true); Security, Channel, Frequency, Width, Signal, and Age badges are suppressed.
+        val diffNodes = ui.onAllNodesWithText(context.getString(R.string.multiband_different_badge)).fetchSemanticsNodes()
+        assertEquals(1, diffNodes.size)
+        val headerA = context.getString(R.string.multiband_column_header, 1, context.getString(R.string.band_2_4_ghz))
+        val headerB = context.getString(R.string.multiband_column_header, 2, context.getString(R.string.band_5_ghz))
+        val expectedFreqRow = context.getString(
+            R.string.multiband_row_accessibility_same,
+            context.getString(R.string.multiband_label_frequency),
+            headerA, unknown,
+            headerB, context.getString(R.string.overlap_axis_mhz, 5180)
+        )
+        val expectedWidthRow = context.getString(
+            R.string.multiband_row_accessibility_same,
+            context.getString(R.string.label_channel_width),
+            headerA, unknown,
+            headerB, unknown
+        )
+        ui.onNodeWithContentDescription(expectedFreqRow).assertExists()
+        ui.onNodeWithContentDescription(expectedWidthRow).assertExists()
+        ui.onNodeWithText(context.getString(R.string.overlap_axis_mhz, 2413)).assertDoesNotExist()
+        ui.onNodeWithText("80 MHz").assertDoesNotExist()
+        ui.onNodeWithText("320 MHz").assertDoesNotExist()
     }
 
     @Test fun localizedSpanishAndItalianMultiBandStringsFormatCleanly() {

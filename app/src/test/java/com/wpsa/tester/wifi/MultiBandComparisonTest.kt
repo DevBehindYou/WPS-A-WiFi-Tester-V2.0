@@ -90,8 +90,10 @@ class MultiBandComparisonTest {
         assertFalse(ab.data.sameSsidNotice) // Hidden SSIDs must not trigger same-name notice
         assertTrue(ab.data.securityKnown)
         assertFalse(ab.data.securityDiffers) // Reordered equivalent tokens
+        assertNull(ab.data.first.channel) // Unmapped 2413 MHz
+        assertNull(ab.data.first.validFrequencyMhz) // Unmapped 2413 MHz treated as unknown
         assertFalse(ab.data.channelDiffers) // a.channel is null
-        assertTrue(ab.data.frequencyDiffers) // Both frequencies are valid
+        assertFalse(ab.data.frequencyDiffers) // a.validFrequencyMhz is null
         assertFalse(ab.data.widthDiffers) // a.width is null
         assertFalse(ab.data.rssiDiffers) // a.rssi is invalid (0)
         assertNull(ab.data.rssiDeltaDb)
@@ -105,6 +107,33 @@ class MultiBandComparisonTest {
         assertFalse(bc.data.widthDiffers) // 320 MHz unsupported on API 32 -> null width
         assertFalse(bc.data.ageDiffers) // Future timestamp -> null age
         assertFalse(bc.data.second.isFresh)
+
+        // API 34: impossible widths (80 MHz on 2.4 GHz, 320 MHz on 5 GHz) are Unknown;
+        // valid 6 GHz 320 MHz and valid widths without center metadata are preserved.
+        val bad24 = ap(bssid = "AA:BB:CC:DD:EE:14", frequency = 2412, width = ScanResult.CHANNEL_WIDTH_80MHZ)
+        val bad5 = ap(bssid = "AA:BB:CC:DD:EE:15", frequency = 5180, width = OVERLAP_CHANNEL_WIDTH_320MHZ)
+        val valid5NoCenter = ap(bssid = "AA:BB:CC:DD:EE:16", frequency = 5200, width = ScanResult.CHANNEL_WIDTH_80MHZ) // centerFreq0 = null
+        val valid6w320 = ap(bssid = "AA:BB:CC:DD:EE:17", frequency = 5955, width = OVERLAP_CHANNEL_WIDTH_320MHZ)
+        val api34Snap = buildMultiBandSnapshot(
+            listOf(bad24, bad5, valid5NoCenter, valid6w320),
+            emptyMap(),
+            fresh = true,
+            statusMessage = "Scan complete.",
+            nowElapsedMs = 20_000L,
+            sdkInt = 34
+        )
+        assertNull(api34Snap.candidates[0].width)
+        assertNull(api34Snap.candidates[0].widthLabel)
+        assertNull(api34Snap.candidates[1].width)
+        assertNull(api34Snap.candidates[1].widthLabel)
+        assertEquals(ScanResult.CHANNEL_WIDTH_80MHZ, api34Snap.candidates[2].width)
+        assertEquals("80 MHz", api34Snap.candidates[2].widthLabel)
+        assertEquals(OVERLAP_CHANNEL_WIDTH_320MHZ, api34Snap.candidates[3].width)
+        assertEquals("320 MHz", api34Snap.candidates[3].widthLabel)
+        val impossiblePair = compareMultiBandSelection(api34Snap.candidates, 1, 2) as MultiBandComparisonResult.Ready
+        assertFalse(impossiblePair.data.widthDiffers)
+        val validPair = compareMultiBandSelection(api34Snap.candidates, 3, 4) as MultiBandComparisonResult.Ready
+        assertTrue(validPair.data.widthDiffers)
     }
 
     @Test fun rejectsIdentityConflictsSameBandDuplicatesAndUnknownBand() {

@@ -81,12 +81,16 @@ internal fun buildMultiBandSnapshot(
     val candidates = networks.mapIndexed { index, network ->
         val normalized = normalizeValidBssid(network.bssid)
         val band = resolveWifiBand(network.frequency)
-        val validFreq = network.frequency.takeIf { it > 0 }
-        val channel = validFreq?.let { freq ->
-            val mapped = wifiChannelNumber(freq)
-            if (network.channel != null && mapped != null && network.channel != mapped) null else mapped
-        }
-        val validWidth = network.channelWidth?.let { mapChannelWidth(it, sdkInt) }
+        val rawFreq = network.frequency.takeIf { it > 0 }
+        val mappedChannel = rawFreq?.let { wifiChannelNumber(it) }
+        val primaryConsistent = rawFreq != null && mappedChannel != null &&
+            (network.channel == null || network.channel == mappedChannel)
+        val channel = if (primaryConsistent) mappedChannel else null
+        val validFreq = if (primaryConsistent) rawFreq else null
+        // Validate width against the shared band/width rules while preserving valid widths if only center metadata is missing.
+        val validWidth = network.channelWidth
+            ?.let { mapChannelWidth(it, sdkInt) }
+            ?.takeIf { isWidthAllowedInBand(it, band) }
         val widthLabel = channelWidthLabel(validWidth)
         val rssiDbm = network.rssi.takeIf { isValidRssi(it) }
         val age = observationAgeSeconds(network.seenAtMs, nowElapsedMs)
