@@ -177,7 +177,30 @@ internal fun securityLabel(flags: String, types: Set<Int> = emptySet()): String 
     return modes.distinct().joinToString(" / ").ifEmpty { "Unknown" }
 }
 
-data class ScanSnapshot(val networks: List<WifiNetwork>, val message: String, val fresh: Boolean = false, val needsPermission: Boolean = false)
+data class ScanSnapshot(
+    val networks: List<WifiNetwork>,
+    val message: String,
+    val fresh: Boolean = false,
+    val needsPermission: Boolean = false,
+    val duplicateCounts: Map<String, Int> = emptyMap()
+)
+
+internal fun scanIdentityKey(bssid: String): String =
+    normalizeValidBssid(bssid) ?: bssid
+
+internal fun processScanResults(rows: List<WifiNetwork>): Pair<List<WifiNetwork>, Map<String, Int>> {
+    val counts = HashMap<String, Int>()
+    for (row in rows) {
+        val key = scanIdentityKey(row.bssid)
+        counts[key] = (counts[key] ?: 0) + 1
+    }
+    val duplicates = counts.filterValues { it > 1 }
+    val deduplicated = rows
+        .sortedByDescending { it.seenAtMs }
+        .distinctBy { scanIdentityKey(it.bssid) }
+        .sortedByDescending { it.rssi }
+    return deduplicated to duplicates
+}
 
 @Singleton
 class WifiScanner @Inject constructor(@ApplicationContext private val context: Context) {
@@ -225,8 +248,8 @@ class WifiScanner @Inject constructor(@ApplicationContext private val context: C
                 context.unregisterReceiver(receiver)
             }
             blocker()?.let { return ScanSnapshot(emptyList(), it, needsPermission = !permitted()) }
-            val rows = withContext(Dispatchers.IO) {
-                wifi.scanResults.mapNotNull { result ->
+            val (rows, duplicateCounts) = withContext(Dispatchers.IO) {
+                val mapped = wifi.scanResults.mapNotNull { result ->
                     val types = if (Build.VERSION.SDK_INT >= 33) result.securityTypes.toSet() else emptySet()
                     mapScanResult(
                         ssid = result.SSID,
@@ -238,7 +261,8 @@ class WifiScanner @Inject constructor(@ApplicationContext private val context: C
                         rawChannelWidth = result.channelWidth,
                         securityTypes = types
                     )
-                }.sortedByDescending { it.seenAtMs }.distinctBy { it.bssid }.sortedByDescending { it.rssi }
+                }
+                processScanResults(mapped)
             }
             val current = message == null && rows.all { it.seenAtMs >= started }
             val status = when {
@@ -248,7 +272,7 @@ class WifiScanner @Inject constructor(@ApplicationContext private val context: C
                 !current -> "Scan includes cached results."
                 else -> "Scan complete."
             }
-            ScanSnapshot(rows, status, current)
+            ScanSnapshot(rows, status, current, duplicateCounts = duplicateCounts)
         } catch (_: SecurityException) {
             ScanSnapshot(emptyList(), "Scan permission unavailable. Check App settings.", needsPermission = true)
         } catch (e: RuntimeException) {

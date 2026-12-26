@@ -106,6 +106,33 @@
     <string name="action_preview_summary">Preview private summary</string>
     <string name="label_likely_manufacturer">Likely manufacturer</string>
     <string name="manufacturer_locally_administered">Unknown (locally administered)</string>
+    <string name="comparison_heading">Before &amp; after comparison</string>
+    <string name="action_save_baseline">Save baseline</string>
+    <string name="action_compare">Compare</string>
+    <string name="action_clear_baseline">Clear baseline</string>
+    <string name="baseline_saved_format">Baseline saved · Seen %1$s</string>
+    <string name="baseline_saved_unknown_time">Baseline saved</string>
+    <string name="baseline_missing_banner_title">Saved baseline missing</string>
+    <string name="baseline_missing_banner_body">The saved access point was not seen in the latest scan. Keep it to compare later, or clear it.</string>
+    <string name="baseline_save_ambiguous">Cannot save baseline: Android did not provide a valid, non-redacted BSSID.</string>
+    <string name="baseline_save_not_fresh">Cannot save baseline from a cached or unverified observation. Run a fresh scan first.</string>
+    <string name="baseline_save_missing">Cannot save baseline: this access point was not seen in the latest scan.</string>
+    <string name="baseline_save_duplicate">Cannot save baseline: multiple scan entries reported this BSSID.</string>
+    <string name="compare_no_baseline">Save a fresh observation first to compare changes later.</string>
+    <string name="compare_ambiguous">Cannot compare: Android did not provide a valid, non-redacted BSSID.</string>
+    <string name="compare_different_ap">Selected access point differs from the saved baseline. Baseline kept.</string>
+    <string name="compare_different_ap_same_ssid">Different access point with the same network name. Matching uses BSSID, not name. Baseline kept.</string>
+    <string name="compare_missing_in_scan">Saved access point was not seen in the latest scan. Baseline kept.</string>
+    <string name="compare_duplicate">Multiple entries reported this BSSID in the latest scan, so comparison is ambiguous.</string>
+    <string name="compare_cached">Latest observation is cached or unverified. Run a fresh scan to compare.</string>
+    <string name="compare_not_newer">No newer observation yet. Scan again after a fresh reading completes.</string>
+    <string name="compare_times_format">Baseline %1$s → Current %2$s</string>
+    <string name="compare_changed_badge">Changed</string>
+    <string name="compare_wps_observed">Observed</string>
+    <string name="compare_wps_not_observed">Not observed</string>
+    <string name="compare_signal_delta_format">Delta: %1$s dB</string>
+    <string name="compare_value_pair_format">%1$s → %2$s</string>
+    <string name="compare_disclaimer">Signal readings fluctuate between scans. Security and WPS values reflect what Android’s scan advertised, not a connection test.</string>
 
     <!-- Connection Progress Screen -->
     <string name="wps_connection">WPS Connection</string>

@@ -266,6 +266,36 @@ fun HomeScreen(
                         }
                     }
                 }
+                if (uiState.scanBaseline != null && uiState.baselineMissingInLatestScan) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = stringResource(R.string.baseline_missing_banner_title),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                                Text(
+                                    text = stringResource(R.string.baseline_missing_banner_body),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                            }
+                            TextButton(onClick = { viewModel.clearBaseline() }) {
+                                Text(stringResource(R.string.action_clear_baseline))
+                            }
+                        }
+                    }
+                }
                 if (GuidanceKind.ANDROID_API_UNAVAILABLE in scannerGuidance.notes) {
                     Text(
                         text = stringResource(R.string.guidance_android_api_short),
@@ -313,6 +343,12 @@ fun HomeScreen(
             connection = details.connection,
             deviceEvidence = details.deviceEvidence,
             manufacturer = details.manufacturer,
+            baseline = uiState.scanBaseline,
+            selectedDuplicateCount = details.duplicateCount,
+            missingInLatestScan = details.missingInLatestScan,
+            baselineSaveIssue = uiState.baselineSaveIssue,
+            onSaveBaseline = { viewModel.saveDetailsBaseline() },
+            onClearBaseline = { viewModel.clearBaseline() },
             onRefreshConnection = { viewModel.refreshDetailsConnection() },
             onDismiss = { viewModel.dismissDetails() }
         )

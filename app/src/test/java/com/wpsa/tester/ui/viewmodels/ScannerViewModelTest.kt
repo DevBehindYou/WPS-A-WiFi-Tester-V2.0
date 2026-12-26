@@ -597,4 +597,142 @@ class ScannerViewModelTest {
             viewModel.uiState.value.selectedDetails?.manufacturer
         )
     }
+
+    @Test fun baselineSurvivesCloseRefreshReopenTracksMissingAndClearsOnPermissionLoss() = runTest(testDispatcher) {
+        viewModel.elapsedRealtimeProvider = { 10_000L }
+        val baseAp = WifiNetwork(
+            ssid = "CompareAP",
+            bssid = "AA:BB:CC:DD:EE:30",
+            capabilities = "[WPA2-PSK-CCMP][ESS]",
+            rssi = -65,
+            frequency = 2437,
+            isWpsAvailable = false,
+            seenAtMs = 1_000L
+        )
+        val newerAp = baseAp.copy(rssi = -57, seenAtMs = 2_000L, isWpsAvailable = true)
+        `when`(wifiScanner.permitted()).thenReturn(true)
+        `when`(wifiScanner.blocker()).thenReturn(null)
+        `when`(wifiScanner.scan())
+            .thenReturn(ScanSnapshot(listOf(baseAp), "Scan complete.", fresh = true))
+            .thenReturn(ScanSnapshot(listOf(newerAp), "Scan complete.", fresh = true))
+            .thenReturn(ScanSnapshot(emptyList(), "Scan complete.", fresh = true))
+            .thenReturn(ScanSnapshot(emptyList(), "Allow precise location.", fresh = false, needsPermission = true))
+
+        // Initial fresh scan -> open Details -> save baseline -> close Details
+        viewModel.scanNetworks()
+        runCurrent()
+        viewModel.openDetails(baseAp)
+        runCurrent()
+        viewModel.saveDetailsBaseline()
+        val saved = viewModel.uiState.value.scanBaseline
+        assertNotNull(saved)
+        assertEquals("aa:bb:cc:dd:ee:30", saved?.normalizedBssid)
+        viewModel.dismissDetails()
+        assertEquals(saved, viewModel.uiState.value.scanBaseline)
+
+        // Refresh Networks with newer scan -> reopen Details -> baseline still present and matches newer observation
+        viewModel.scanNetworks()
+        runCurrent()
+        assertFalse(viewModel.uiState.value.baselineMissingInLatestScan)
+        viewModel.openDetails(newerAp)
+        runCurrent()
+        assertEquals(saved, viewModel.uiState.value.scanBaseline)
+        assertEquals(2_000L, viewModel.uiState.value.selectedDetails?.network?.seenAtMs)
+
+        // Subsequent fresh scan omits the AP -> baseline stays saved and is marked missing
+        viewModel.scanNetworks()
+        runCurrent()
+        assertEquals(saved, viewModel.uiState.value.scanBaseline)
+        assertTrue(viewModel.uiState.value.baselineMissingInLatestScan)
+        assertTrue(viewModel.uiState.value.selectedDetails?.missingInLatestScan == true)
+
+        // In-flight scan reports needsPermission -> baseline cleared
+        viewModel.scanNetworks()
+        runCurrent()
+        assertNull(viewModel.uiState.value.scanBaseline)
+        assertFalse(viewModel.uiState.value.baselineMissingInLatestScan)
+
+        // Re-save baseline on fresh scan, then lose permission on onResume -> baseline cleared
+        `when`(wifiScanner.scan()).thenReturn(ScanSnapshot(listOf(baseAp), "Scan complete.", fresh = true))
+        viewModel.scanNetworks()
+        runCurrent()
+        viewModel.openDetails(baseAp)
+        runCurrent()
+        viewModel.saveDetailsBaseline()
+        assertNotNull(viewModel.uiState.value.scanBaseline)
+
+        `when`(wifiScanner.permitted()).thenReturn(false)
+        `when`(wifiScanner.blocker()).thenReturn("Allow precise location.")
+        viewModel.onResume()
+        assertNull(viewModel.uiState.value.scanBaseline)
+        assertFalse(viewModel.uiState.value.baselineMissingInLatestScan)
+    }
+
+    @Test fun duplicateBssidCannotBeSavedAsBaselineAndClearResetsWithoutScan() = runTest(testDispatcher) {
+        val dupA = WifiNetwork(
+            ssid = "DupNet",
+            bssid = "AA:BB:CC:DD:EE:40",
+            capabilities = "[WPA2-PSK-CCMP][ESS]",
+            rssi = -60,
+            frequency = 2437,
+            isWpsAvailable = false,
+            seenAtMs = 1_000L
+        )
+        val dupB = dupA.copy(bssid = "aa:bb:cc:dd:ee:40", rssi = -68)
+        `when`(wifiScanner.scan()).thenReturn(ScanSnapshot(listOf(dupA, dupB), "Scan complete.", fresh = true))
+        viewModel.scanNetworks()
+        runCurrent()
+        viewModel.openDetails(dupA)
+        runCurrent()
+        assertEquals(2, viewModel.uiState.value.selectedDetails?.duplicateCount)
+
+        viewModel.saveDetailsBaseline()
+        assertNull(viewModel.uiState.value.scanBaseline)
+        assertEquals(
+            com.wpsa.tester.wifi.BaselineSaveIssue.DUPLICATE_OBSERVATION,
+            viewModel.uiState.value.baselineSaveIssue
+        )
+
+        // Explicit clear does not trigger a scan or call root
+        org.mockito.Mockito.clearInvocations(wifiScanner, rootManager)
+        viewModel.clearBaseline()
+        assertNull(viewModel.uiState.value.scanBaseline)
+        assertNull(viewModel.uiState.value.baselineSaveIssue)
+        org.mockito.Mockito.verifyNoInteractions(wifiScanner, rootManager)
+    }
+
+    @Test fun deduplicatedSnapshotWithPreservedDuplicateCountRejectsBaselineSave() = runTest(testDispatcher) {
+        viewModel.elapsedRealtimeProvider = { 10_000L }
+        val singleVisible = WifiNetwork(
+            ssid = "MixedDupAP",
+            bssid = "AA:BB:CC:DD:EE:45",
+            capabilities = "[WPA2-PSK-CCMP][ESS]",
+            rssi = -59,
+            frequency = 5180,
+            isWpsAvailable = false,
+            seenAtMs = 2_000L
+        )
+        `when`(wifiScanner.scan()).thenReturn(
+            ScanSnapshot(
+                networks = listOf(singleVisible),
+                message = "Scan complete.",
+                fresh = true,
+                duplicateCounts = mapOf("aa:bb:cc:dd:ee:45" to 2)
+            )
+        )
+        viewModel.scanNetworks()
+        runCurrent()
+        assertEquals(1, viewModel.uiState.value.networks.size)
+
+        viewModel.openDetails(singleVisible)
+        runCurrent()
+        assertEquals(2, viewModel.uiState.value.selectedDetails?.duplicateCount)
+
+        viewModel.saveDetailsBaseline()
+        assertNull(viewModel.uiState.value.scanBaseline)
+        assertEquals(
+            com.wpsa.tester.wifi.BaselineSaveIssue.DUPLICATE_OBSERVATION,
+            viewModel.uiState.value.baselineSaveIssue
+        )
+    }
 }

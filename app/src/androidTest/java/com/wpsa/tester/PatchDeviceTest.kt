@@ -16,13 +16,25 @@ class PatchDeviceTest {
         val activity = ui.activity
         val location = requireNotNull(activity.getSystemService(android.location.LocationManager::class.java))
         val wifi = requireNotNull(activity.applicationContext.getSystemService(android.net.wifi.WifiManager::class.java))
-        if (wifi.isWifiEnabled && !androidx.core.location.LocationManagerCompat.isLocationEnabled(location)) {
-            ui.onNodeWithText(activity.getString(R.string.location_services_disabled)).assertIsDisplayed()
-        }
-        if (wifi.isWifiEnabled && activity.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
-            != android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-            ui.onNodeWithText(activity.getString(R.string.grant_permissions)).assertExists()
+        val hasFineLocation = activity.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        // Verify exactly one primary warning in priority order: Wi-Fi off -> missing permission -> Location off.
+        when {
+            !wifi.isWifiEnabled -> {
+                ui.onNodeWithText("Wi-Fi is turned off").assertIsDisplayed()
+                ui.onNodeWithText(activity.getString(R.string.grant_permissions)).assertDoesNotExist()
+                ui.onNodeWithText(activity.getString(R.string.location_services_disabled)).assertDoesNotExist()
+            }
+            !hasFineLocation -> {
+                ui.onNodeWithText(activity.getString(R.string.grant_permissions)).assertExists()
+                ui.onNodeWithText("Wi-Fi is turned off").assertDoesNotExist()
+                ui.onNodeWithText(activity.getString(R.string.location_services_disabled)).assertDoesNotExist()
+            }
+            !androidx.core.location.LocationManagerCompat.isLocationEnabled(location) -> {
+                ui.onNodeWithText(activity.getString(R.string.location_services_disabled)).assertIsDisplayed()
+                ui.onNodeWithText("Wi-Fi is turned off").assertDoesNotExist()
+                ui.onNodeWithText(activity.getString(R.string.grant_permissions)).assertDoesNotExist()
+            }
         }
     }
 

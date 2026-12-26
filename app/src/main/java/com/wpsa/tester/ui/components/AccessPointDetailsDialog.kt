@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -24,9 +25,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wpsa.tester.R
 import com.wpsa.tester.ui.theme.MonospaceSmall
+import com.wpsa.tester.wifi.BaselineSaveIssue
 import com.wpsa.tester.wifi.ConnectedSecurityComparison
 import com.wpsa.tester.wifi.ConnectionSnapshot
 import com.wpsa.tester.wifi.ManufacturerLookupResult
+import com.wpsa.tester.wifi.ScanBaseline
+import com.wpsa.tester.wifi.ScanComparisonResult
 import com.wpsa.tester.wifi.WifiNetwork
 import com.wpsa.tester.wifi.WpsAdvertisementStatus
 import com.wpsa.tester.wifi.WpsDeviceEvidence
@@ -34,6 +38,7 @@ import com.wpsa.tester.wifi.WpsDeviceSupportStatus
 import com.wpsa.tester.wifi.buildPrivateDiagnosticSummaryInput
 import com.wpsa.tester.wifi.channelWidthLabel
 import com.wpsa.tester.wifi.compareConnectionSecurity
+import com.wpsa.tester.wifi.compareWithBaseline
 import com.wpsa.tester.wifi.formatObservationTime
 import com.wpsa.tester.wifi.formatPrivateDiagnosticSummary
 import com.wpsa.tester.wifi.isValidRssi
@@ -48,12 +53,19 @@ fun AccessPointDetailsDialog(
     connection: ConnectionSnapshot,
     deviceEvidence: WpsDeviceEvidence = WpsDeviceEvidence(),
     manufacturer: ManufacturerLookupResult = ManufacturerLookupResult.Unknown,
+    baseline: ScanBaseline? = null,
+    selectedDuplicateCount: Int = 1,
+    missingInLatestScan: Boolean = false,
+    baselineSaveIssue: BaselineSaveIssue? = null,
+    onSaveBaseline: () -> Unit = {},
+    onClearBaseline: () -> Unit = {},
     onRefreshConnection: () -> Unit,
     onDismiss: () -> Unit,
     onCopySummary: ((String) -> Unit)? = null
 ) {
     val unknown = stringResource(R.string.unknown)
     var previewReport by remember { mutableStateOf<String?>(null) }
+    var showComparison by remember { mutableStateOf(false) }
     previewReport?.let { reportSnapshot ->
         ReportPreview(
             report = reportSnapshot,
@@ -143,6 +155,38 @@ fun AccessPointDetailsDialog(
         network.channelWidth == null || network.channel == null ->
             stringResource(R.string.guidance_metadata_missing_short)
         else -> null
+    }
+
+    val comparisonResult = remember(
+        baseline, network, fresh, statusMessage, selectedDuplicateCount, missingInLatestScan
+    ) {
+        compareWithBaseline(
+            baseline = baseline,
+            network = network,
+            fresh = fresh,
+            statusMessage = statusMessage,
+            duplicateCount = selectedDuplicateCount,
+            missingInLatestScan = missingInLatestScan
+        )
+    }
+    val baselineTimeText = remember(baseline?.seenAtMs) {
+        baseline?.let { formatObservationTime(it.seenAtMs) }
+    }
+    val baselineStatusText = if (baseline != null) {
+        if (baselineTimeText != null) {
+            stringResource(R.string.baseline_saved_format, baselineTimeText)
+        } else {
+            stringResource(R.string.baseline_saved_unknown_time)
+        }
+    } else {
+        null
+    }
+    val saveIssueText = when (baselineSaveIssue) {
+        BaselineSaveIssue.AMBIGUOUS_IDENTITY -> stringResource(R.string.baseline_save_ambiguous)
+        BaselineSaveIssue.NOT_FRESH -> stringResource(R.string.baseline_save_not_fresh)
+        BaselineSaveIssue.MISSING_IN_LATEST_SCAN -> stringResource(R.string.baseline_save_missing)
+        BaselineSaveIssue.DUPLICATE_OBSERVATION -> stringResource(R.string.baseline_save_duplicate)
+        null -> null
     }
 
     AlertDialog(
@@ -272,6 +316,86 @@ fun AccessPointDetailsDialog(
                     )
                 }
 
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                Text(
+                    text = stringResource(R.string.comparison_heading),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                if (baselineStatusText != null) {
+                    Text(
+                        text = baselineStatusText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (saveIssueText != null) {
+                    Text(
+                        text = saveIssueText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+                val stackBaselineButtons = LocalDensity.current.fontScale >= 1.2f
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    if (stackBaselineButtons || maxWidth < 260.dp) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onSaveBaseline,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(stringResource(R.string.action_save_baseline))
+                            }
+                            OutlinedButton(
+                                onClick = { showComparison = !showComparison },
+                                enabled = baseline != null,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(stringResource(R.string.action_compare))
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onSaveBaseline,
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                            ) {
+                                Text(stringResource(R.string.action_save_baseline))
+                            }
+                            OutlinedButton(
+                                onClick = { showComparison = !showComparison },
+                                enabled = baseline != null,
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                            ) {
+                                Text(stringResource(R.string.action_compare))
+                            }
+                        }
+                    }
+                }
+                if (baseline != null) {
+                    TextButton(
+                        onClick = {
+                            showComparison = false
+                            onClearBaseline()
+                        },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(stringResource(R.string.action_clear_baseline))
+                    }
+                }
+                if (showComparison) {
+                    ComparisonCard(result = comparisonResult, unknown = unknown)
+                }
+
                 OutlinedButton(
                     onClick = {
                         previewReport = formatPrivateDiagnosticSummary(
@@ -353,5 +477,156 @@ private fun DetailRow(
             textAlign = TextAlign.End,
             modifier = Modifier.weight(1.05f)
         )
+    }
+}
+
+@Composable
+private fun ComparisonCard(
+    result: ScanComparisonResult,
+    unknown: String
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            when (result) {
+                ScanComparisonResult.NoBaseline ->
+                    Text(stringResource(R.string.compare_no_baseline), style = MaterialTheme.typography.bodySmall)
+                ScanComparisonResult.AmbiguousCandidate ->
+                    Text(stringResource(R.string.compare_ambiguous), style = MaterialTheme.typography.bodySmall)
+                is ScanComparisonResult.DifferentAccessPoint ->
+                    Text(
+                        stringResource(
+                            if (result.sameSsid) R.string.compare_different_ap_same_ssid
+                            else R.string.compare_different_ap
+                        ),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                ScanComparisonResult.MissingInLatestScan ->
+                    Text(stringResource(R.string.compare_missing_in_scan), style = MaterialTheme.typography.bodySmall)
+                is ScanComparisonResult.DuplicateObservation ->
+                    Text(stringResource(R.string.compare_duplicate), style = MaterialTheme.typography.bodySmall)
+                ScanComparisonResult.CachedOrUnverified ->
+                    Text(stringResource(R.string.compare_cached), style = MaterialTheme.typography.bodySmall)
+                ScanComparisonResult.NotNewerObservation ->
+                    Text(stringResource(R.string.compare_not_newer), style = MaterialTheme.typography.bodySmall)
+                is ScanComparisonResult.Compared -> {
+                    val beforeTime = formatObservationTime(result.baselineSeenAtMs) ?: unknown
+                    val afterTime = formatObservationTime(result.currentSeenAtMs) ?: unknown
+                    Text(
+                        text = stringResource(R.string.compare_times_format, beforeTime, afterTime),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    val diff = result.diff
+                    ComparisonRow(
+                        label = stringResource(R.string.label_advertised_security),
+                        before = diff.beforeSecurity.ifBlank { unknown },
+                        after = diff.afterSecurity.ifBlank { unknown },
+                        changed = diff.securityChanged
+                    )
+                    ComparisonRow(
+                        label = stringResource(R.string.label_wps_advertisement),
+                        before = stringResource(
+                            if (diff.beforeWpsObserved) R.string.compare_wps_observed
+                            else R.string.compare_wps_not_observed
+                        ),
+                        after = stringResource(
+                            if (diff.afterWpsObserved) R.string.compare_wps_observed
+                            else R.string.compare_wps_not_observed
+                        ),
+                        changed = diff.wpsChanged
+                    )
+                    ComparisonRow(
+                        label = stringResource(R.string.label_channel),
+                        before = formatComparisonChannel(diff.beforeChannel, diff.beforeFrequencyMhz, unknown),
+                        after = formatComparisonChannel(diff.afterChannel, diff.afterFrequencyMhz, unknown),
+                        changed = diff.channelChanged
+                    )
+                    ComparisonRow(
+                        label = stringResource(R.string.label_channel_width),
+                        before = channelWidthLabel(diff.beforeWidth) ?: unknown,
+                        after = channelWidthLabel(diff.afterWidth) ?: unknown,
+                        changed = diff.widthChanged
+                    )
+                    val deltaText = diff.rssiDeltaDb?.let { delta ->
+                        val signed = if (delta > 0) "+$delta" else delta.toString()
+                        stringResource(R.string.compare_signal_delta_format, signed)
+                    }
+                    ComparisonRow(
+                        label = stringResource(R.string.label_signal),
+                        before = diff.beforeRssiDbm?.let { stringResource(R.string.signal_dbm_format, it) } ?: unknown,
+                        after = diff.afterRssiDbm?.let { stringResource(R.string.signal_dbm_format, it) } ?: unknown,
+                        changed = diff.rssiChanged,
+                        extra = deltaText
+                    )
+                    Text(
+                        text = stringResource(R.string.compare_disclaimer),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun formatComparisonChannel(channel: Int?, frequencyMhz: Int?, unknown: String): String = when {
+    channel != null && frequencyMhz != null ->
+        stringResource(R.string.channel_frequency_format, channel, frequencyMhz)
+    channel != null -> channel.toString()
+    frequencyMhz != null ->
+        stringResource(R.string.unknown_channel_frequency_format, unknown, frequencyMhz)
+    else -> unknown
+}
+
+@Composable
+private fun ComparisonRow(
+    label: String,
+    before: String,
+    after: String,
+    changed: Boolean,
+    extra: String? = null
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (changed) {
+                Text(
+                    text = stringResource(R.string.compare_changed_badge),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+        Text(
+            text = stringResource(R.string.compare_value_pair_format, before, after),
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = if (changed) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (changed) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (extra != null) {
+            Text(
+                text = extra,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (changed) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (changed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
