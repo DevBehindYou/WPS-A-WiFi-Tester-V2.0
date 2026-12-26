@@ -197,6 +197,33 @@
     <string name="history_missing_banner_body_tracking">El punto de acceso seguido no apareció en el último escaneo. Detén o borra el historial sin volver a abrirlo.</string>
     <string name="history_missing_banner_body_stopped">El seguimiento está detenido y el punto de acceso no apareció en el último escaneo. Borra el historial cuando termines.</string>
     <string name="history_fluctuation_note">La señal fluctúa de forma natural entre escaneos. Una ausencia indica que el punto de acceso no apareció, no señal débil; una pausa marca cuándo se detuvo el seguimiento.</string>
+    <string name="action_compare_bands">Comparar bandas</string>
+    <string name="action_reset_selection">Reiniciar</string>
+    <string name="multiband_title">Comparación multibanda</string>
+    <string name="multiband_disclaimer">Los nombres iguales pueden pertenecer a equipos distintos. Selecciona explícitamente dos puntos de acceso diferentes en bandas conocidas distintas; nunca se deduce por nombre.</string>
+    <string name="multiband_empty_state">Aún no hay resultados en memoria. Realiza un escaneo en Redes para comparar bandas.</string>
+    <string name="multiband_slot_a">Punto de acceso A</string>
+    <string name="multiband_slot_b">Punto de acceso B</string>
+    <string name="multiband_candidate_meta">#%1$d · %2$s · Can %3$s · %4$s</string>
+    <string name="multiband_candidate_accessibility">%1$s, fila %2$d, %3$s, %4$s, canal %5$s, %6$s</string>
+    <string name="multiband_column_header">#%1$d (%2$s)</string>
+    <string name="multiband_result_heading">Comparación</string>
+    <string name="multiband_same_name_notice">Estas entradas comparten el mismo nombre, pero eso no confirma que pertenezcan al mismo router físico.</string>
+    <string name="multiband_label_frequency">Frecuencia</string>
+    <string name="multiband_label_observation_age">Antigüedad</string>
+    <string name="multiband_age_and_freshness">%1$s (%2$s)</string>
+    <string name="multiband_different_badge">Diferente</string>
+    <string name="multiband_value_with_header">%1$s: %2$s</string>
+    <string name="multiband_row_accessibility_different">%1$s, %2$s: %3$s, %4$s: %5$s, %6$s</string>
+    <string name="multiband_row_accessibility_same">%1$s, %2$s: %3$s, %4$s: %5$s</string>
+    <string name="multiband_read_only_note">Instantánea local de solo lectura. Las diferencias se resaltan solo cuando ambos valores se conocen. Sin escaneos extra, root, registros ni exportaciones.</string>
+    <string name="multiband_issue_insufficient">Se necesitan al menos dos puntos de acceso para comparar bandas.</string>
+    <string name="multiband_issue_select_two">Selecciona un punto de acceso en A y otro distinto en B.</string>
+    <string name="multiband_issue_same_ap">Selecciona dos puntos de acceso distintos, no el mismo BSSID dos veces.</string>
+    <string name="multiband_issue_ambiguous">No se puede comparar: una o ambas entradas tienen un BSSID ausente, inválido o redactado.</string>
+    <string name="multiband_issue_duplicate">No se puede comparar: hay entradas duplicadas para uno de los BSSID seleccionados.</string>
+    <string name="multiband_issue_unknown_band">No se puede comparar: una o ambas entradas están fuera de 2.4, 5 y 6 GHz.</string>
+    <string name="multiband_issue_same_band">Selecciona puntos de acceso en dos bandas conocidas distintas (2.4, 5 o 6 GHz).</string>
 
     <!-- Connection Progress Screen -->
     <string name="wps_connection">Conexión WPS</string>
