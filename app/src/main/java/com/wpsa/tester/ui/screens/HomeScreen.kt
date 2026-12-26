@@ -385,6 +385,11 @@ fun HomeScreen(
             baselineSaveIssue = uiState.baselineSaveIssue,
             onSaveBaseline = { viewModel.saveDetailsBaseline() },
             onClearBaseline = { viewModel.clearBaseline() },
+            signalHistory = uiState.signalHistory,
+            signalHistoryStartIssue = uiState.signalHistoryStartIssue,
+            onStartSignalHistory = { viewModel.startSignalHistory() },
+            onStopSignalHistory = { viewModel.stopSignalHistory() },
+            onClearSignalHistory = { viewModel.clearSignalHistory() },
             onRefreshConnection = { viewModel.refreshDetailsConnection() },
             onDismiss = { viewModel.dismissDetails() }
         )

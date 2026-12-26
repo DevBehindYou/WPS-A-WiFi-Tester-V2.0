@@ -166,6 +166,32 @@
     <string name="overlap_reason_unknown_width">Unknown: channel width is missing or unsupported on this Android version.</string>
     <string name="overlap_reason_missing_center">Unknown: Android did not report required center frequency metadata for this width.</string>
     <string name="overlap_reason_inconsistent">Unknown: reported channel, width, and center frequencies are inconsistent.</string>
+    <string name="history_heading">Signal history</string>
+    <string name="history_lifetime_note">Opt-in and stored only in memory for this session. Reuses existing scans; clears on permission loss, target change, or app restart. Excluded from logs and private summaries.</string>
+    <string name="history_other_target_note">Another access point is currently tracked. Starting here clears its history.</string>
+    <string name="history_start_ambiguous">Cannot start signal history: Android did not provide a valid, non-redacted BSSID.</string>
+    <string name="action_start_history">Start history</string>
+    <string name="action_resume_history">Resume history</string>
+    <string name="action_stop_history">Stop</string>
+    <string name="action_clear_history">Clear</string>
+    <string name="history_status_tracking">tracking</string>
+    <string name="history_status_stopped">stopped</string>
+    <string name="history_event_waiting">Waiting for a fresh, unambiguous scan reading.</string>
+    <string name="history_event_recorded">Recorded a fresh signal reading.</string>
+    <string name="history_event_missing">Latest fresh scan did not see this access point. Marked as a gap, not a weak signal.</string>
+    <string name="history_event_cached">Ignored cached or unverified observation.</string>
+    <string name="history_event_not_newer">Ignored observation without a newer timestamp.</string>
+    <string name="history_event_duplicate">Ignored ambiguous duplicate observation for this BSSID.</string>
+    <string name="history_event_invalid_rssi">Ignored observation with invalid signal strength.</string>
+    <string name="history_event_stopped">Tracking stopped. Existing readings stay visible until cleared.</string>
+    <string name="history_counts_format">Readings: %1$d/%2$d · Missing: %3$d</string>
+    <string name="history_axis_dbm_range">%1$d to %2$d dBm</string>
+    <string name="history_axis_elapsed_span">Span: +%1$d s</string>
+    <string name="history_entry_reading_format">%1$d dBm · +%2$d s</string>
+    <string name="history_entry_missing_format">Not seen (gap) · +%1$d s</string>
+    <string name="history_chart_accessibility_with_values">Signal history chart, %1$s, %2$d of %3$d readings, %4$d missing gaps, latest %5$d dBm, range %6$d to %7$d dBm, elapsed span %8$d s</string>
+    <string name="history_chart_accessibility_empty">Signal history chart, %1$s, no valid readings yet, %2$d missing gaps</string>
+    <string name="history_fluctuation_note">Signal strength fluctuates naturally between scans. A missing gap means the access point was absent, not weak.</string>
 
     <!-- Connection Progress Screen -->
     <string name="wps_connection">WPS Connection</string>

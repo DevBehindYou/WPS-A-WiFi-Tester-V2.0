@@ -166,6 +166,32 @@
     <string name="overlap_reason_unknown_width">Sconosciuto: larghezza canale mancante o non supportata su questa versione di Android.</string>
     <string name="overlap_reason_missing_center">Sconosciuto: Android non ha riportato la frequenza centrale richiesta per questa larghezza.</string>
     <string name="overlap_reason_inconsistent">Sconosciuto: canale, larghezza e frequenze centrali riportate non sono coerenti.</string>
+    <string name="history_heading">Cronologia segnale</string>
+    <string name="history_lifetime_note">Facoltativa e conservata solo in memoria per questa sessione. Riutilizza le scansioni esistenti; si cancella in caso di revoca dei permessi, cambio bersaglio o riavvio dell’app. Esclusa da log e riepiloghi privati.</string>
+    <string name="history_other_target_note">È in corso il monitoraggio di un altro punto di accesso. Avviando qui la cronologia precedente verrà cancellata.</string>
+    <string name="history_start_ambiguous">Impossibile avviare la cronologia: Android non ha fornito un BSSID valido non oscurato.</string>
+    <string name="action_start_history">Avvia cronologia</string>
+    <string name="action_resume_history">Riprendi cronologia</string>
+    <string name="action_stop_history">Ferma</string>
+    <string name="action_clear_history">Cancella</string>
+    <string name="history_status_tracking">attivo</string>
+    <string name="history_status_stopped">fermo</string>
+    <string name="history_event_waiting">In attesa di una lettura recente e univoca.</string>
+    <string name="history_event_recorded">Registrata una nuova lettura del segnale.</string>
+    <string name="history_event_missing">L’ultima scansione recente non ha rilevato questo punto di accesso. Segnata come assenza, non segnale debole.</string>
+    <string name="history_event_cached">Osservazione in cache o non verificata ignorata.</string>
+    <string name="history_event_not_newer">Osservazione senza timestamp più recente ignorata.</string>
+    <string name="history_event_duplicate">Osservazione duplicata ambigua per questo BSSID ignorata.</string>
+    <string name="history_event_invalid_rssi">Osservazione con potenza del segnale non valida ignorata.</string>
+    <string name="history_event_stopped">Monitoraggio fermato. Le letture restano visibili finché non vengono cancellate.</string>
+    <string name="history_counts_format">Letture: %1$d/%2$d · Assenze: %3$d</string>
+    <string name="history_axis_dbm_range">Da %1$d a %2$d dBm</string>
+    <string name="history_axis_elapsed_span">Intervallo: +%1$d s</string>
+    <string name="history_entry_reading_format">%1$d dBm · +%2$d s</string>
+    <string name="history_entry_missing_format">Non visto (assenza) · +%1$d s</string>
+    <string name="history_chart_accessibility_with_values">Grafico cronologia segnale, %1$s, %2$d di %3$d letture, %4$d assenze, ultima %5$d dBm, intervallo da %6$d a %7$d dBm, durata %8$d s</string>
+    <string name="history_chart_accessibility_empty">Grafico cronologia segnale, %1$s, nessuna lettura valida, %2$d assenze</string>
+    <string name="history_fluctuation_note">Il segnale oscilla naturalmente tra le scansioni. Un’assenza indica che il punto di accesso non è stato rilevato, non segnale debole.</string>
 
     <!-- Connection Progress Screen -->
     <string name="wps_connection">Connessione WPS</string>

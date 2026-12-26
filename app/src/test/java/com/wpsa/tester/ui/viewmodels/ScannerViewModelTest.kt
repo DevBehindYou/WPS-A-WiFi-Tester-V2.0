@@ -830,4 +830,122 @@ class ScannerViewModelTest {
         assertNull(viewModel.uiState.value.selectedOverlap)
         assertTrue(viewModel.uiState.value.networks.isEmpty())
     }
+
+    @Test fun signalHistoryTracksExistingScansSurvivesReopenClearsOnTargetChangeAndPermissionLoss() = runTest(testDispatcher) {
+        var nowMs = 10_000L
+        viewModel.elapsedRealtimeProvider = { nowMs }
+        `when`(wifiScanner.permitted()).thenReturn(true)
+        `when`(wifiScanner.blocker()).thenReturn(null)
+
+        val apA = WifiNetwork(
+            ssid = "SharedName",
+            bssid = "AA:BB:CC:DD:EE:81",
+            capabilities = "[WPA2-PSK-CCMP][ESS]",
+            rssi = -60,
+            frequency = 2437,
+            isWpsAvailable = false,
+            seenAtMs = 9_000L,
+            channelWidth = android.net.wifi.ScanResult.CHANNEL_WIDTH_20MHZ
+        )
+        val apASameNameImpostor = apA.copy(bssid = "AA:BB:CC:DD:EE:82", rssi = -42, seenAtMs = 19_000L)
+        val apAWeak = apA.copy(bssid = "aa:bb:cc:dd:ee:81", rssi = -96, seenAtMs = 29_000L)
+
+        `when`(wifiScanner.scan()).thenReturn(ScanSnapshot(listOf(apA), "Scan complete.", fresh = true))
+        viewModel.scanNetworks()
+        runCurrent()
+
+        viewModel.openDetails(apA)
+        runCurrent()
+        // Starting history does not trigger any scan or root check.
+        org.mockito.Mockito.clearInvocations(wifiScanner, rootManager)
+        viewModel.startSignalHistory()
+        org.mockito.Mockito.verifyNoInteractions(wifiScanner, rootManager)
+        assertEquals("aa:bb:cc:dd:ee:81", viewModel.uiState.value.signalHistory?.normalizedBssid)
+        assertEquals(1, viewModel.uiState.value.signalHistory?.readings?.size)
+
+        // Closing Details preserves tracking.
+        viewModel.dismissDetails()
+        assertNotNull(viewModel.uiState.value.signalHistory)
+
+        // Fresh scan with only same-name different BSSID records a Missing gap (not the impostor's RSSI).
+        nowMs = 20_000L
+        `when`(wifiScanner.scan()).thenReturn(ScanSnapshot(listOf(apASameNameImpostor), "Scan complete.", fresh = true))
+        viewModel.scanNetworks()
+        runCurrent()
+        assertEquals(1, viewModel.uiState.value.signalHistory?.readings?.size)
+        assertEquals(listOf(20_000L), viewModel.uiState.value.signalHistory?.missingTimestampsMs)
+
+        // Fresh scan with weak mixed-case reading records it distinctly from Missing.
+        nowMs = 30_000L
+        `when`(wifiScanner.scan()).thenReturn(ScanSnapshot(listOf(apAWeak), "Scan complete.", fresh = true))
+        viewModel.scanNetworks()
+        runCurrent()
+        assertEquals(2, viewModel.uiState.value.signalHistory?.readings?.size)
+        assertEquals(-96, viewModel.uiState.value.signalHistory?.readings?.last()?.rssiDbm)
+
+        // Reopening AP A shows preserved history; peeking at same-name AP B does not clear AP A.
+        viewModel.openDetails(apAWeak)
+        runCurrent()
+        assertEquals(2, viewModel.uiState.value.signalHistory?.readings?.size)
+        viewModel.openDetails(apASameNameImpostor)
+        runCurrent()
+        assertEquals("aa:bb:cc:dd:ee:81", viewModel.uiState.value.signalHistory?.normalizedBssid)
+
+        // Starting history on AP B (absent in latest scan at 30_000 ms) clears AP A and records no stale reading.
+        viewModel.startSignalHistory()
+        assertEquals("aa:bb:cc:dd:ee:82", viewModel.uiState.value.signalHistory?.normalizedBssid)
+        assertEquals(0, viewModel.uiState.value.signalHistory?.readings?.size)
+        assertEquals(com.wpsa.tester.wifi.SignalHistoryEvent.CACHED, viewModel.uiState.value.signalHistory?.lastEvent)
+
+        // Fresh scan containing AP B records AP B's first reading.
+        nowMs = 35_000L
+        `when`(wifiScanner.scan()).thenReturn(
+            ScanSnapshot(listOf(apASameNameImpostor.copy(rssi = -52, seenAtMs = 34_000L)), "Scan complete.", fresh = true)
+        )
+        viewModel.scanNetworks()
+        runCurrent()
+        assertEquals(1, viewModel.uiState.value.signalHistory?.readings?.size)
+        assertEquals(-52, viewModel.uiState.value.signalHistory?.readings?.last()?.rssiDbm)
+
+        // Stop freezes history across subsequent scans; Clear wipes it.
+        viewModel.stopSignalHistory()
+        nowMs = 40_000L
+        `when`(wifiScanner.scan()).thenReturn(
+            ScanSnapshot(listOf(apASameNameImpostor.copy(rssi = -50, seenAtMs = 39_000L)), "Scan complete.", fresh = true)
+        )
+        viewModel.scanNetworks()
+        runCurrent()
+        assertEquals(1, viewModel.uiState.value.signalHistory?.readings?.size)
+
+        // Permission loss on resume clears signal history.
+        `when`(wifiScanner.permitted()).thenReturn(false)
+        `when`(wifiScanner.blocker()).thenReturn("Allow precise location in App settings to scan for Wi-Fi.")
+        viewModel.onResume()
+        assertNull(viewModel.uiState.value.signalHistory)
+
+        // Re-grant -> start -> in-flight needsPermission clears signal history.
+        `when`(wifiScanner.permitted()).thenReturn(true)
+        `when`(wifiScanner.blocker()).thenReturn(null)
+        nowMs = 50_000L
+        `when`(wifiScanner.scan()).thenReturn(ScanSnapshot(listOf(apA.copy(seenAtMs = 49_000L)), "Scan complete.", fresh = true))
+        viewModel.scanNetworks()
+        runCurrent()
+        viewModel.openDetails(apA.copy(seenAtMs = 49_000L))
+        runCurrent()
+        viewModel.startSignalHistory()
+        assertNotNull(viewModel.uiState.value.signalHistory)
+
+        `when`(wifiScanner.scan()).thenReturn(
+            ScanSnapshot(emptyList(), "Permission denied.", fresh = false, needsPermission = true)
+        )
+        viewModel.scanNetworks()
+        runCurrent()
+        assertNull(viewModel.uiState.value.signalHistory)
+
+        // Verify logs never contain RSSI/history/dBm data.
+        val allLogs = logger.logs.value.joinToString("\n") { "${it.component}:${it.operation}:${it.result}" }
+        listOf("dBm", "rssi", "history", "-96", "aa:bb:cc:dd:ee").forEach { forbidden ->
+            assertFalse("Logger leaked '$forbidden': $allLogs", allLogs.contains(forbidden, ignoreCase = true))
+        }
+    }
 }

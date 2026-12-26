@@ -17,10 +17,16 @@ import com.wpsa.tester.wifi.ManufacturerLookupResult
 import com.wpsa.tester.wifi.OuiManufacturerLookup
 import com.wpsa.tester.wifi.SaveBaselineResult
 import com.wpsa.tester.wifi.ScanBaseline
+import com.wpsa.tester.wifi.SignalHistoryEvent
+import com.wpsa.tester.wifi.SignalHistoryStartIssue
+import com.wpsa.tester.wifi.SignalHistoryStartResult
+import com.wpsa.tester.wifi.SignalHistoryState
 import com.wpsa.tester.wifi.WifiConnectionReader
 import com.wpsa.tester.wifi.createScanBaseline
 import com.wpsa.tester.wifi.normalizeValidBssid
+import com.wpsa.tester.wifi.recordSignalHistoryScan
 import com.wpsa.tester.wifi.scanIdentityKey
+import com.wpsa.tester.wifi.startOrResumeSignalHistory
 import com.wpsa.tester.wifi.WpsDeviceEvidence
 import com.wpsa.tester.wps.WpaSupplicantDetector
 import com.wpsa.tester.wps.WpsCapabilities
@@ -73,6 +79,8 @@ data class ScannerUiState(
     val scanBaseline: ScanBaseline? = null,
     val baselineMissingInLatestScan: Boolean = false,
     val baselineSaveIssue: BaselineSaveIssue? = null,
+    val signalHistory: SignalHistoryState? = null,
+    val signalHistoryStartIssue: SignalHistoryStartIssue? = null,
     val showPinDialog: Boolean = false,
     val showWpsProgressDialog: Boolean = false,
     val methods: WpsCapabilities? = null,
@@ -146,6 +154,8 @@ class ScannerViewModel @Inject constructor(
                 scanBaseline = if (hasPermission) it.scanBaseline else null,
                 baselineMissingInLatestScan = if (hasPermission) it.baselineMissingInLatestScan else false,
                 baselineSaveIssue = if (hasPermission) it.baselineSaveIssue else null,
+                signalHistory = if (hasPermission) it.signalHistory else null,
+                signalHistoryStartIssue = if (hasPermission) it.signalHistoryStartIssue else null,
                 showPinDialog = false
             )
         }
@@ -188,7 +198,22 @@ class ScannerViewModel @Inject constructor(
                     selectedOverlap = if (scan.needsPermission) null else it.selectedOverlap,
                     scanBaseline = nextBaseline,
                     baselineMissingInLatestScan = baselineMissing,
-                    baselineSaveIssue = if (scan.needsPermission) null else it.baselineSaveIssue
+                    baselineSaveIssue = if (scan.needsPermission) null else it.baselineSaveIssue,
+                    signalHistory = if (scan.needsPermission) {
+                        null
+                    } else {
+                        it.signalHistory?.let { history ->
+                            recordSignalHistoryScan(
+                                state = history,
+                                networks = scan.networks,
+                                scanDuplicateCounts = scan.duplicateCounts,
+                                fresh = scan.fresh,
+                                statusMessage = scan.message,
+                                nowElapsedMs = elapsedRealtimeProvider()
+                            )
+                        }
+                    },
+                    signalHistoryStartIssue = if (scan.needsPermission) null else it.signalHistoryStartIssue
                 )
             }
             logger.log("Scanner", "scan", scan.message)
@@ -291,7 +316,11 @@ class ScannerViewModel @Inject constructor(
                     missingInLatestScan = true
                 )
             }
-            state.copy(selectedDetails = details, baselineSaveIssue = null)
+            state.copy(
+                selectedDetails = details,
+                baselineSaveIssue = null,
+                signalHistoryStartIssue = null
+            )
         }
         manufacturerJob = viewModelScope.launch {
             val resolved = manufacturerLookup.lookup(resolvedBssid)
@@ -340,6 +369,56 @@ class ScannerViewModel @Inject constructor(
         }
     }
 
+    fun startSignalHistory() {
+        val state = _uiState.value
+        val details = state.selectedDetails ?: return
+        when (
+            val result = startOrResumeSignalHistory(
+                existing = state.signalHistory,
+                network = details.network,
+                fresh = details.fresh,
+                statusMessage = details.statusMessage,
+                duplicateCount = details.duplicateCount,
+                missingInLatestScan = details.missingInLatestScan,
+                nowElapsedMs = elapsedRealtimeProvider()
+            )
+        ) {
+            is SignalHistoryStartResult.Started -> {
+                _uiState.update {
+                    it.copy(
+                        signalHistory = result.state,
+                        signalHistoryStartIssue = null
+                    )
+                }
+            }
+            is SignalHistoryStartResult.Rejected -> {
+                _uiState.update { it.copy(signalHistoryStartIssue = result.issue) }
+            }
+        }
+    }
+
+    fun stopSignalHistory() {
+        _uiState.update { state ->
+            val current = state.signalHistory ?: return@update state
+            state.copy(
+                signalHistory = current.copy(
+                    isTracking = false,
+                    lastEvent = SignalHistoryEvent.STOPPED
+                ),
+                signalHistoryStartIssue = null
+            )
+        }
+    }
+
+    fun clearSignalHistory() {
+        _uiState.update {
+            it.copy(
+                signalHistory = null,
+                signalHistoryStartIssue = null
+            )
+        }
+    }
+
     fun refreshDetailsConnection() {
         if (_uiState.value.selectedDetails == null) return
         val snapshot = connectionReader.observe()
@@ -351,7 +430,13 @@ class ScannerViewModel @Inject constructor(
 
     fun dismissDetails() {
         manufacturerJob?.cancel()
-        _uiState.update { it.copy(selectedDetails = null, baselineSaveIssue = null) }
+        _uiState.update {
+            it.copy(
+                selectedDetails = null,
+                baselineSaveIssue = null,
+                signalHistoryStartIssue = null
+            )
+        }
     }
 
     fun openChannelOverlap() {
