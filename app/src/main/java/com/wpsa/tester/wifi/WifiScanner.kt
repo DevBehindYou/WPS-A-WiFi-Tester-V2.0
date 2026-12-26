@@ -30,7 +30,9 @@ data class WifiNetwork(
     val security: String = securityLabel(capabilities),
     val seenAtMs: Long = 0,
     val channelWidth: Int? = null,
-    val channel: Int? = wifiChannelNumber(frequency)
+    val channel: Int? = wifiChannelNumber(frequency),
+    val centerFreq0: Int? = null,
+    val centerFreq1: Int? = null
 ) {
     val band: String get() = when {
         frequency in 2400..2500 -> "2.4 GHz"
@@ -82,7 +84,9 @@ internal fun mapScanResult(
     timestampUs: Long,
     rawChannelWidth: Int,
     securityTypes: Set<Int> = emptySet(),
-    sdkInt: Int = Build.VERSION.SDK_INT
+    sdkInt: Int = Build.VERSION.SDK_INT,
+    centerFreq0: Int? = null,
+    centerFreq1: Int? = null
 ): WifiNetwork? {
     val validBssid = bssid?.takeIf { it.isNotBlank() } ?: return null
     val flags = capabilities.orEmpty()
@@ -96,7 +100,9 @@ internal fun mapScanResult(
         security = securityLabel(flags, securityTypes),
         seenAtMs = timestampUs / 1000L,
         channelWidth = mapChannelWidth(rawChannelWidth, sdkInt),
-        channel = wifiChannelNumber(frequencyMhz)
+        channel = wifiChannelNumber(frequencyMhz),
+        centerFreq0 = centerFreq0?.takeIf { it != 0 },
+        centerFreq1 = centerFreq1?.takeIf { it != 0 }
     )
 }
 
@@ -259,7 +265,9 @@ class WifiScanner @Inject constructor(@ApplicationContext private val context: C
                         frequencyMhz = result.frequency,
                         timestampUs = result.timestamp,
                         rawChannelWidth = result.channelWidth,
-                        securityTypes = types
+                        securityTypes = types,
+                        centerFreq0 = result.centerFreq0,
+                        centerFreq1 = result.centerFreq1
                     )
                 }
                 processScanResults(mapped)

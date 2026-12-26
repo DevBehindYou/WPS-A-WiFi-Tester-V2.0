@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -29,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.wpsa.tester.root.RootState
 import com.wpsa.tester.ui.components.AccessPointDetailsDialog
+import com.wpsa.tester.ui.components.ChannelOverlapDialog
 import com.wpsa.tester.ui.components.WpsDialog
 import com.wpsa.tester.ui.components.WpsMethodSheet
 import com.wpsa.tester.ui.components.WpsPinDialog
@@ -51,6 +53,8 @@ fun HomeScreen(
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
+    var showChannelOverlap by remember { mutableStateOf(false) }
+    var overlapOpenedAtMs by remember { mutableLongStateOf(0L) }
     val requestLocation = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
     ) { viewModel.onResume() }
@@ -205,7 +209,47 @@ fun HomeScreen(
                 rawMessage
             }
             Column(Modifier.padding(horizontal = Dimensions.screenPadding, vertical = 6.dp)) {
-                Text("Nearby networks (${uiState.networks.size})", style = MaterialTheme.typography.titleMedium)
+                val stackOverlapButton = LocalDensity.current.fontScale >= 1.2f
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    if (stackOverlapButton || maxWidth < 300.dp) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text("Nearby networks (${uiState.networks.size})", style = MaterialTheme.typography.titleMedium)
+                            TextButton(
+                                onClick = {
+                                    overlapOpenedAtMs = android.os.SystemClock.elapsedRealtime()
+                                    showChannelOverlap = true
+                                },
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                            ) {
+                                Text(stringResource(R.string.action_channel_overlap))
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Nearby networks (${uiState.networks.size})",
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp)
+                            )
+                            TextButton(
+                                onClick = {
+                                    overlapOpenedAtMs = android.os.SystemClock.elapsedRealtime()
+                                    showChannelOverlap = true
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(stringResource(R.string.action_channel_overlap))
+                            }
+                        }
+                    }
+                }
                 Text(if (uiState.isScanning) stringResource(R.string.scanning) else message, style = MaterialTheme.typography.bodySmall)
                 if (scannerGuidance.primary == GuidanceKind.PERMISSION_MISSING) {
                     Card(
@@ -351,6 +395,17 @@ fun HomeScreen(
             onClearBaseline = { viewModel.clearBaseline() },
             onRefreshConnection = { viewModel.refreshDetailsConnection() },
             onDismiss = { viewModel.dismissDetails() }
+        )
+    }
+
+    // Read-only Channel Overlap Dialog (uses current scan snapshot without scanning or root calls)
+    if (showChannelOverlap) {
+        ChannelOverlapDialog(
+            networks = uiState.networks,
+            fresh = uiState.fresh,
+            statusMessage = uiState.statusMessage,
+            nowElapsedMs = overlapOpenedAtMs,
+            onDismiss = { showChannelOverlap = false }
         )
     }
 
