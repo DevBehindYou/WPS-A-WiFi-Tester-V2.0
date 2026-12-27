@@ -14,7 +14,7 @@ private val VALID_5GHZ_40MHZ_CENTERS = setOf(
 private val VALID_5GHZ_80MHZ_CENTERS = setOf(5210, 5290, 5530, 5610, 5690, 5775, 5855)
 private val VALID_5GHZ_160MHZ_CENTERS = setOf(5250, 5570, 5815)
 
-private fun isWidthAllowedInBand(width: Int, band: WifiBand): Boolean = when (band) {
+internal fun isWidthAllowedInBand(width: Int, band: WifiBand): Boolean = when (band) {
     WifiBand.GHZ_2_4 -> width == ScanResult.CHANNEL_WIDTH_20MHZ || width == ScanResult.CHANNEL_WIDTH_40MHZ
     WifiBand.GHZ_5 -> width != OVERLAP_CHANNEL_WIDTH_320MHZ
     WifiBand.GHZ_6 -> true

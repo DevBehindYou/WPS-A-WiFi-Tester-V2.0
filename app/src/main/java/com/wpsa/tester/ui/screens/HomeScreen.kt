@@ -31,6 +31,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.wpsa.tester.root.RootState
 import com.wpsa.tester.ui.components.AccessPointDetailsDialog
 import com.wpsa.tester.ui.components.ChannelOverlapDialog
+import com.wpsa.tester.ui.components.MultiBandComparisonDialog
 import com.wpsa.tester.ui.components.TrackedHistoryMissingBanner
 import com.wpsa.tester.ui.components.WpsDialog
 import com.wpsa.tester.ui.components.WpsMethodSheet
@@ -208,37 +209,54 @@ fun HomeScreen(
                 rawMessage
             }
             Column(Modifier.padding(horizontal = Dimensions.screenPadding, vertical = 6.dp)) {
-                val stackOverlapButton = LocalDensity.current.fontScale >= 1.2f
+                val stackActionButtons = LocalDensity.current.fontScale >= 1.2f
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    if (stackOverlapButton || maxWidth < 300.dp) {
+                    if (stackActionButtons || maxWidth < 340.dp) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text("Nearby networks (${uiState.networks.size})", style = MaterialTheme.typography.titleMedium)
-                            TextButton(
-                                onClick = { viewModel.openChannelOverlap() },
-                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(stringResource(R.string.action_channel_overlap))
+                                TextButton(
+                                    onClick = { viewModel.openChannelOverlap() },
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                                ) {
+                                    Text(stringResource(R.string.action_channel_overlap))
+                                }
+                                TextButton(
+                                    onClick = { viewModel.openMultiBandComparison() },
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                                ) {
+                                    Text(stringResource(R.string.action_compare_bands))
+                                }
                             }
                         }
                     } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Nearby networks (${uiState.networks.size})",
-                                style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.weight(1f).padding(end = 8.dp)
-                            )
-                            TextButton(
-                                onClick = { viewModel.openChannelOverlap() },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Text("Nearby networks (${uiState.networks.size})", style = MaterialTheme.typography.titleMedium)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(stringResource(R.string.action_channel_overlap))
+                                TextButton(
+                                    onClick = { viewModel.openChannelOverlap() },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                                ) {
+                                    Text(stringResource(R.string.action_channel_overlap))
+                                }
+                                TextButton(
+                                    onClick = { viewModel.openMultiBandComparison() },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                                ) {
+                                    Text(stringResource(R.string.action_compare_bands))
+                                }
                             }
                         }
                     }
@@ -414,6 +432,23 @@ fun HomeScreen(
             statusMessage = overlap.statusMessage,
             nowElapsedMs = overlap.capturedAtMs,
             onDismiss = { viewModel.dismissChannelOverlap() }
+        )
+    }
+
+    // Read-only Multi-band Comparison Dialog (captures one coherent snapshot on open; dismissed on resume)
+    uiState.selectedMultiBand?.let { multiBand ->
+        MultiBandComparisonDialog(
+            networks = multiBand.networks,
+            duplicateCounts = multiBand.duplicateCounts,
+            fresh = multiBand.fresh,
+            statusMessage = multiBand.statusMessage,
+            firstRowNumber = multiBand.firstRowNumber,
+            secondRowNumber = multiBand.secondRowNumber,
+            onSelectFirst = { viewModel.selectMultiBandFirst(it) },
+            onSelectSecond = { viewModel.selectMultiBandSecond(it) },
+            onReset = { viewModel.resetMultiBandSelection() },
+            onDismiss = { viewModel.dismissMultiBandComparison() },
+            nowElapsedMs = multiBand.capturedAtMs
         )
     }
 

@@ -1076,4 +1076,100 @@ class ScannerViewModelTest {
         viewModel.startSignalHistory()
         assertNull(viewModel.uiState.value.signalHistory)
     }
+
+    @Test fun multiBandComparisonKeepsSnapshotStableAcrossScansAndClearsOnResumeAndPermissionLoss() = runTest(testDispatcher) {
+        var nowMs = 9_000L
+        viewModel.elapsedRealtimeProvider = { nowMs }
+        `when`(wifiScanner.permitted()).thenReturn(true)
+        `when`(wifiScanner.blocker()).thenReturn(null)
+
+        val ap24 = WifiNetwork(
+            ssid = "DualNet",
+            bssid = "AA:BB:CC:DD:EE:A1",
+            capabilities = "[WPA2-PSK-CCMP][ESS]",
+            rssi = -65,
+            frequency = 2437,
+            isWpsAvailable = false,
+            seenAtMs = 5_000L,
+            channelWidth = android.net.wifi.ScanResult.CHANNEL_WIDTH_20MHZ
+        )
+        val ap5 = ap24.copy(
+            bssid = "AA:BB:CC:DD:EE:A2",
+            frequency = 5180,
+            rssi = -55,
+            seenAtMs = 6_000L,
+            channelWidth = android.net.wifi.ScanResult.CHANNEL_WIDTH_80MHZ
+        )
+        val replacement = ap24.copy(
+            ssid = "ReplacementNet",
+            bssid = "AA:BB:CC:DD:EE:B1",
+            frequency = 5955,
+            seenAtMs = 11_000L
+        )
+
+        `when`(wifiScanner.scan()).thenReturn(ScanSnapshot(listOf(ap24, ap5), "Scan complete.", fresh = true))
+        viewModel.scanNetworks()
+        runCurrent()
+
+        // Open during in-flight scan at 10,000 ms; scan finishes at 11,000 ms leaving snapshot untouched.
+        var openedSnapshot: MultiBandComparisonState? = null
+        org.mockito.Mockito.doAnswer {
+            assertTrue(viewModel.uiState.value.isScanning)
+            nowMs = 10_000L
+            viewModel.openMultiBandComparison()
+            openedSnapshot = viewModel.uiState.value.selectedMultiBand
+            nowMs = 11_000L
+            ScanSnapshot(listOf(replacement), "Scan complete.", fresh = true)
+        }.`when`(wifiScanner).scan()
+        viewModel.scanNetworks()
+        runCurrent()
+
+        val opened = openedSnapshot!!
+        assertEquals(10_000L, opened.capturedAtMs)
+        assertEquals(listOf(ap24, ap5), opened.networks)
+        assertEquals(opened, viewModel.uiState.value.selectedMultiBand)
+
+        // Selection and reset use no extra scans or root calls.
+        org.mockito.Mockito.clearInvocations(wifiScanner, rootManager)
+        viewModel.selectMultiBandFirst(1)
+        viewModel.selectMultiBandSecond(2)
+        assertEquals(1, viewModel.uiState.value.selectedMultiBand?.firstRowNumber)
+        assertEquals(2, viewModel.uiState.value.selectedMultiBand?.secondRowNumber)
+        viewModel.resetMultiBandSelection()
+        assertNull(viewModel.uiState.value.selectedMultiBand?.firstRowNumber)
+        assertNull(viewModel.uiState.value.selectedMultiBand?.secondRowNumber)
+        org.mockito.Mockito.verifyNoInteractions(wifiScanner, rootManager)
+
+        // Dismiss and reopen at 12,000 ms -> sees replacement snapshot with fresh age 1 s.
+        viewModel.dismissMultiBandComparison()
+        nowMs = 12_000L
+        viewModel.openMultiBandComparison()
+        val reopened = viewModel.uiState.value.selectedMultiBand!!
+        assertEquals(listOf(replacement), reopened.networks)
+        assertTrue(reopened.fresh)
+        assertEquals(12_000L, reopened.capturedAtMs)
+
+        // onResume dismisses dialog before refreshing scan state.
+        `when`(wifiScanner.permitted()).thenReturn(false)
+        `when`(wifiScanner.blocker()).thenReturn("Allow precise location in App settings to scan for Wi-Fi.")
+        viewModel.onResume()
+        assertNull(viewModel.uiState.value.selectedMultiBand)
+        assertTrue(viewModel.uiState.value.networks.isEmpty())
+
+        // In-flight needsPermission clears an open multi-band dialog.
+        viewModel.openMultiBandComparison()
+        assertNotNull(viewModel.uiState.value.selectedMultiBand)
+        org.mockito.Mockito.doReturn(
+            ScanSnapshot(emptyList(), "Permission denied.", fresh = false, needsPermission = true)
+        ).`when`(wifiScanner).scan()
+        viewModel.scanNetworks()
+        runCurrent()
+        assertNull(viewModel.uiState.value.selectedMultiBand)
+
+        // Logs stay clean of multi-band selections and identifiers.
+        val allLogs = logger.logs.value.joinToString("\n") { "${it.component}:${it.operation}:${it.result}" }
+        listOf("multiband", "multi-band", "aa:bb:cc:dd:ee", "DualNet").forEach { forbidden ->
+            assertFalse("Logger leaked '$forbidden': $allLogs", allLogs.contains(forbidden, ignoreCase = true))
+        }
+    }
 }
