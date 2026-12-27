@@ -35,6 +35,7 @@ import com.wpsa.tester.wifi.ConnectionHealthSnapshot
 import com.wpsa.tester.wifi.DefaultRouteContext
 import com.wpsa.tester.wifi.InternetValidationStatus
 import com.wpsa.tester.wifi.LocalAddressStatus
+import com.wpsa.tester.wifi.NetworkBindingStatus
 import com.wpsa.tester.wifi.RouterReviewItem
 import com.wpsa.tester.wifi.WifiAssociationStatus
 import java.text.DateFormat
@@ -86,6 +87,7 @@ internal fun buildConnectionHealthLabels(
         getString(
             when (status) {
                 WifiAssociationStatus.ASSOCIATED -> R.string.health_assoc_associated
+                WifiAssociationStatus.NOT_COMPLETED -> R.string.health_assoc_not_completed
                 WifiAssociationStatus.DISCONNECTED -> R.string.health_assoc_disconnected
                 WifiAssociationStatus.WIFI_OFF -> R.string.health_assoc_wifi_off
                 WifiAssociationStatus.PERMISSION_MISSING -> R.string.health_status_permission_missing
@@ -108,6 +110,7 @@ internal fun buildConnectionHealthLabels(
                 LocalAddressStatus.NOT_INSPECTED_NOT_WIFI_DEFAULT -> R.string.health_addr_not_wifi_default
                 LocalAddressStatus.NOT_INSPECTED_VPN_DEFAULT -> R.string.health_addr_vpn_default
                 LocalAddressStatus.NOT_INSPECTED_PERMISSION_MISSING -> R.string.health_status_not_inspected_permission
+                LocalAddressStatus.NOT_INSPECTED_BINDING_UNVERIFIED -> R.string.health_status_not_inspected_binding
                 LocalAddressStatus.NOT_INSPECTED_NO_SINGLE_WIFI_NETWORK -> R.string.health_status_not_inspected_no_wifi
                 LocalAddressStatus.NETWORK_CHANGED_MID_READ -> R.string.health_status_changed_mid_read
                 LocalAddressStatus.CONTRADICTORY_EVIDENCE -> R.string.health_status_contradictory
@@ -128,11 +131,24 @@ internal fun buildConnectionHealthLabels(
                 InternetValidationStatus.NOT_ATTRIBUTED_OTHER_DEFAULT -> R.string.health_val_other_default
                 InternetValidationStatus.NOT_INSPECTED_NO_DEFAULT -> R.string.health_val_no_default
                 InternetValidationStatus.NOT_INSPECTED_PERMISSION_MISSING -> R.string.health_status_not_inspected_permission
+                InternetValidationStatus.NOT_INSPECTED_BINDING_UNVERIFIED -> R.string.health_status_not_inspected_binding
                 InternetValidationStatus.NOT_INSPECTED_NO_SINGLE_WIFI_NETWORK -> R.string.health_status_not_inspected_no_wifi
                 InternetValidationStatus.NETWORK_CHANGED_MID_READ -> R.string.health_status_changed_mid_read
                 InternetValidationStatus.CONTRADICTORY_EVIDENCE -> R.string.health_status_contradictory
                 InternetValidationStatus.UNSUPPORTED_API -> R.string.health_status_unsupported_api
                 InternetValidationStatus.UNAVAILABLE -> R.string.health_status_unavailable
+            }
+        )
+    },
+    bindingExplanation = { status ->
+        getString(
+            when (status) {
+                NetworkBindingStatus.VERIFIED_NETWORK_SCOPED -> R.string.health_single_network_verified
+                NetworkBindingStatus.LEGACY_FALLBACK_UNAVAILABLE -> R.string.health_binding_legacy_unavailable
+                NetworkBindingStatus.NETWORK_SCOPED_MISSING -> R.string.health_binding_transport_missing
+                NetworkBindingStatus.NETWORK_SCOPED_REDACTED -> R.string.health_binding_transport_redacted
+                NetworkBindingStatus.MISMATCHED_EVIDENCE -> R.string.health_binding_mismatched
+                NetworkBindingStatus.NOT_APPLICABLE -> R.string.health_single_network_not_verified
             }
         )
     },
@@ -231,13 +247,7 @@ internal fun ConnectionHealthCard(
                         stackVertically = stackRows
                     )
                     Text(
-                        text = stringResource(
-                            if (snapshot.singleNetworkVerified) {
-                                R.string.health_single_network_verified
-                            } else {
-                                R.string.health_single_network_not_verified
-                            }
-                        ),
+                        text = labels.bindingExplanation(snapshot.bindingStatus),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

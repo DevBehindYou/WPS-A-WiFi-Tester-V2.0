@@ -16,8 +16,25 @@ enum class DefaultRouteContext {
     UNAVAILABLE
 }
 
+enum class ConnectionSupplicantPhase {
+    COMPLETED,
+    DISCONNECTED,
+    TRANSITIONAL,
+    UNKNOWN
+}
+
+enum class NetworkBindingStatus {
+    VERIFIED_NETWORK_SCOPED,
+    LEGACY_FALLBACK_UNAVAILABLE,
+    NETWORK_SCOPED_MISSING,
+    NETWORK_SCOPED_REDACTED,
+    MISMATCHED_EVIDENCE,
+    NOT_APPLICABLE
+}
+
 enum class WifiAssociationStatus {
     ASSOCIATED,
+    NOT_COMPLETED,
     DISCONNECTED,
     WIFI_OFF,
     PERMISSION_MISSING,
@@ -37,6 +54,7 @@ enum class LocalAddressStatus {
     NOT_INSPECTED_NOT_WIFI_DEFAULT,
     NOT_INSPECTED_VPN_DEFAULT,
     NOT_INSPECTED_PERMISSION_MISSING,
+    NOT_INSPECTED_BINDING_UNVERIFIED,
     NOT_INSPECTED_NO_SINGLE_WIFI_NETWORK,
     NETWORK_CHANGED_MID_READ,
     CONTRADICTORY_EVIDENCE,
@@ -54,6 +72,7 @@ enum class InternetValidationStatus {
     NOT_ATTRIBUTED_OTHER_DEFAULT,
     NOT_INSPECTED_NO_DEFAULT,
     NOT_INSPECTED_PERMISSION_MISSING,
+    NOT_INSPECTED_BINDING_UNVERIFIED,
     NOT_INSPECTED_NO_SINGLE_WIFI_NETWORK,
     NETWORK_CHANGED_MID_READ,
     CONTRADICTORY_EVIDENCE,
@@ -78,16 +97,13 @@ data class AddressSummary(
 
 /**
  * Raw inputs collected from a single on-demand snapshot read.
- * `rawBssidBefore`, `rawBssidAfter`, `activeNetworkIdBefore`, and `activeNetworkIdAfter`
- * are used solely for identity verification and never leave `evaluateConnectionHealth`.
+ * All BSSID strings and network handle tokens are used solely for equality/identity
+ * verification inside `evaluateConnectionHealth` and never leave it.
  */
 data class ConnectionEvidenceInput(
     val sdkInt: Int = Build.VERSION.SDK_INT,
     val wifiEnabled: Boolean,
     val hasFineLocationPermission: Boolean,
-    val hasWifiInfo: Boolean,
-    val supplicantDisconnected: Boolean,
-    val rawBssidBefore: String?,
     val activeNetworkPresent: Boolean,
     val activeNetworkIdBefore: String?,
     val hasCapabilities: Boolean,
@@ -97,16 +113,27 @@ data class ConnectionEvidenceInput(
     val hasInternetCapability: Boolean,
     val hasValidatedCapability: Boolean,
     val hasCaptivePortalCapability: Boolean,
+    val hasTransportWifiInfoBefore: Boolean = false,
+    val transportSupplicantPhaseBefore: ConnectionSupplicantPhase = ConnectionSupplicantPhase.UNKNOWN,
+    val transportBssidBefore: String? = null,
+    val hasLegacyWifiInfoBefore: Boolean = false,
+    val legacySupplicantPhaseBefore: ConnectionSupplicantPhase = ConnectionSupplicantPhase.UNKNOWN,
+    val legacyBssidBefore: String? = null,
     val hasLinkProperties: Boolean,
     val addressSummary: AddressSummary?,
     val wifiEnabledAfter: Boolean = wifiEnabled,
     val hasFineLocationPermissionAfter: Boolean = hasFineLocationPermission,
     val activeNetworkIdAfter: String? = activeNetworkIdBefore,
-    val rawBssidAfter: String? = rawBssidBefore
+    val hasTransportWifiInfoAfter: Boolean = hasTransportWifiInfoBefore,
+    val transportSupplicantPhaseAfter: ConnectionSupplicantPhase = transportSupplicantPhaseBefore,
+    val transportBssidAfter: String? = transportBssidBefore,
+    val hasLegacyWifiInfoAfter: Boolean = hasLegacyWifiInfoBefore,
+    val legacySupplicantPhaseAfter: ConnectionSupplicantPhase = legacySupplicantPhaseBefore,
+    val legacyBssidAfter: String? = legacyBssidBefore
 )
 
 /**
- * Privacy-safe snapshot containing only typed enum states and timestamps.
+ * Privacy-safe snapshot containing only typed enum states, booleans, and timestamps.
  * No SSID, BSSID, MAC, IP, DNS, gateway, or route string is stored.
  */
 data class ConnectionHealthSnapshot(
@@ -116,6 +143,7 @@ data class ConnectionHealthSnapshot(
     val wifiAssociation: WifiAssociationStatus,
     val localAddress: LocalAddressStatus,
     val internetValidation: InternetValidationStatus,
+    val bindingStatus: NetworkBindingStatus,
     val singleNetworkVerified: Boolean,
     val androidApiLevel: Int
 )
@@ -132,7 +160,7 @@ data class ConnectionHealthReviewInput(
 
 data class ConnectionHealthPreviewLabels(
     val title: String = "WPS/A Tester — Connection Health & Review Summary",
-    val privacyNotice: String = "Identifiers and raw addresses omitted (no SSID, BSSID, IP, DNS, gateway, or logs)",
+    val privacyNotice: String = "Identifiers and raw addresses omitted (no SSID, BSSID, IP, DNS, gateway, or logs).",
     val sectionAndroid: String = "Android observations (on-demand)",
     val sectionUserConfirmed: String = "User-confirmed router changes (manual — not verified by Android)",
     val labelCheckedAt: String = "Checked at",
@@ -152,6 +180,7 @@ data class ConnectionHealthPreviewLabels(
     val associationLabel: (WifiAssociationStatus) -> String = ::associationEnglishLabel,
     val localAddressLabel: (LocalAddressStatus) -> String = ::localAddressEnglishLabel,
     val validationLabel: (InternetValidationStatus) -> String = ::validationEnglishLabel,
+    val bindingExplanation: (NetworkBindingStatus) -> String = ::bindingExplanationEnglish,
     val checklistLabel: (RouterReviewItem) -> String = ::checklistEnglishLabel
 )
 
@@ -194,6 +223,7 @@ internal fun evaluateConnectionHealth(
             wifiAssociation = WifiAssociationStatus.UNSUPPORTED_API,
             localAddress = LocalAddressStatus.UNSUPPORTED_API,
             internetValidation = InternetValidationStatus.UNSUPPORTED_API,
+            bindingStatus = NetworkBindingStatus.NOT_APPLICABLE,
             singleNetworkVerified = false,
             androidApiLevel = input.sdkInt
         )
@@ -213,18 +243,35 @@ internal fun evaluateConnectionHealth(
         else -> DefaultRouteContext.OTHER
     }
 
-    val bssidBefore = if (input.hasWifiInfo) normalizeValidBssid(input.rawBssidBefore) else null
-    val bssidAfter = normalizeValidBssid(input.rawBssidAfter)
-    val bssidChanged = input.wifiEnabled &&
-        input.hasFineLocationPermission &&
-        !(input.hasWifiInfo && input.supplicantDisconnected) &&
-        bssidBefore != bssidAfter
+    val supportsTransportInfo = input.sdkInt >= 29
+    val checkTransportBefore = supportsTransportInfo && defaultRoute == DefaultRouteContext.WIFI &&
+        input.hasTransportWifiInfoBefore
+    val checkTransportAfter = supportsTransportInfo && defaultRoute == DefaultRouteContext.WIFI &&
+        input.hasTransportWifiInfoAfter
+
+    val transportBssidBefore = if (checkTransportBefore) normalizeValidBssid(input.transportBssidBefore) else null
+    val transportBssidAfter = if (checkTransportAfter) normalizeValidBssid(input.transportBssidAfter) else null
+    val legacyBssidBefore = if (input.hasLegacyWifiInfoBefore) normalizeValidBssid(input.legacyBssidBefore) else null
+    val legacyBssidAfter = if (input.hasLegacyWifiInfoAfter) normalizeValidBssid(input.legacyBssidAfter) else null
+
+    val wifiEvidenceChanged = input.wifiEnabled && input.hasFineLocationPermission && (
+        checkTransportBefore != checkTransportAfter ||
+            (checkTransportBefore && (
+                transportBssidBefore != transportBssidAfter ||
+                    input.transportSupplicantPhaseBefore != input.transportSupplicantPhaseAfter
+                )) ||
+            input.hasLegacyWifiInfoBefore != input.hasLegacyWifiInfoAfter ||
+            (input.hasLegacyWifiInfoBefore && (
+                legacyBssidBefore != legacyBssidAfter ||
+                    input.legacySupplicantPhaseBefore != input.legacySupplicantPhaseAfter
+                ))
+        )
 
     val changedMidRead =
         input.wifiEnabled != input.wifiEnabledAfter ||
             input.hasFineLocationPermission != input.hasFineLocationPermissionAfter ||
             input.activeNetworkIdBefore != input.activeNetworkIdAfter ||
-            bssidChanged
+            wifiEvidenceChanged
 
     if (changedMidRead) {
         return ConnectionHealthSnapshot(
@@ -234,25 +281,13 @@ internal fun evaluateConnectionHealth(
             wifiAssociation = WifiAssociationStatus.NETWORK_CHANGED_MID_READ,
             localAddress = LocalAddressStatus.NETWORK_CHANGED_MID_READ,
             internetValidation = InternetValidationStatus.NETWORK_CHANGED_MID_READ,
+            bindingStatus = NetworkBindingStatus.NOT_APPLICABLE,
             singleNetworkVerified = false,
             androidApiLevel = input.sdkInt
         )
     }
 
-    if (contradictoryTransports) {
-        return ConnectionHealthSnapshot(
-            checkedAtElapsedMs = checkedAtElapsedMs,
-            checkedAtWallMs = checkedAtWallMs,
-            defaultRoute = DefaultRouteContext.UNAVAILABLE,
-            wifiAssociation = WifiAssociationStatus.CONTRADICTORY_EVIDENCE,
-            localAddress = LocalAddressStatus.CONTRADICTORY_EVIDENCE,
-            internetValidation = InternetValidationStatus.CONTRADICTORY_EVIDENCE,
-            singleNetworkVerified = false,
-            androidApiLevel = input.sdkInt
-        )
-    }
-
-    if (!input.wifiEnabled && defaultRoute == DefaultRouteContext.WIFI) {
+    if (contradictoryTransports || (!input.wifiEnabled && defaultRoute == DefaultRouteContext.WIFI)) {
         return ConnectionHealthSnapshot(
             checkedAtElapsedMs = checkedAtElapsedMs,
             checkedAtWallMs = checkedAtWallMs,
@@ -260,25 +295,7 @@ internal fun evaluateConnectionHealth(
             wifiAssociation = WifiAssociationStatus.CONTRADICTORY_EVIDENCE,
             localAddress = LocalAddressStatus.CONTRADICTORY_EVIDENCE,
             internetValidation = InternetValidationStatus.CONTRADICTORY_EVIDENCE,
-            singleNetworkVerified = false,
-            androidApiLevel = input.sdkInt
-        )
-    }
-
-    if (
-        input.wifiEnabled &&
-        input.hasFineLocationPermission &&
-        input.hasWifiInfo &&
-        input.supplicantDisconnected &&
-        defaultRoute == DefaultRouteContext.WIFI
-    ) {
-        return ConnectionHealthSnapshot(
-            checkedAtElapsedMs = checkedAtElapsedMs,
-            checkedAtWallMs = checkedAtWallMs,
-            defaultRoute = defaultRoute,
-            wifiAssociation = WifiAssociationStatus.CONTRADICTORY_EVIDENCE,
-            localAddress = LocalAddressStatus.CONTRADICTORY_EVIDENCE,
-            internetValidation = InternetValidationStatus.CONTRADICTORY_EVIDENCE,
+            bindingStatus = NetworkBindingStatus.NOT_APPLICABLE,
             singleNetworkVerified = false,
             androidApiLevel = input.sdkInt
         )
@@ -292,6 +309,7 @@ internal fun evaluateConnectionHealth(
             wifiAssociation = WifiAssociationStatus.WIFI_OFF,
             localAddress = nonWifiLocalAddressStatus(defaultRoute),
             internetValidation = nonWifiValidationStatus(defaultRoute),
+            bindingStatus = NetworkBindingStatus.NOT_APPLICABLE,
             singleNetworkVerified = false,
             androidApiLevel = input.sdkInt
         )
@@ -305,71 +323,190 @@ internal fun evaluateConnectionHealth(
             wifiAssociation = WifiAssociationStatus.PERMISSION_MISSING,
             localAddress = LocalAddressStatus.NOT_INSPECTED_PERMISSION_MISSING,
             internetValidation = InternetValidationStatus.NOT_INSPECTED_PERMISSION_MISSING,
-            singleNetworkVerified = false,
-            androidApiLevel = input.sdkInt
-        )
-    }
-
-    if (input.hasWifiInfo && input.supplicantDisconnected) {
-        return ConnectionHealthSnapshot(
-            checkedAtElapsedMs = checkedAtElapsedMs,
-            checkedAtWallMs = checkedAtWallMs,
-            defaultRoute = defaultRoute,
-            wifiAssociation = WifiAssociationStatus.DISCONNECTED,
-            localAddress = nonWifiLocalAddressStatus(defaultRoute),
-            internetValidation = nonWifiValidationStatus(defaultRoute),
-            singleNetworkVerified = false,
-            androidApiLevel = input.sdkInt
-        )
-    }
-
-    if (bssidBefore == null) {
-        return ConnectionHealthSnapshot(
-            checkedAtElapsedMs = checkedAtElapsedMs,
-            checkedAtWallMs = checkedAtWallMs,
-            defaultRoute = defaultRoute,
-            wifiAssociation = WifiAssociationStatus.REDACTED_OR_UNAVAILABLE,
-            localAddress = nonWifiLocalAddressStatus(defaultRoute),
-            internetValidation = if (defaultRoute == DefaultRouteContext.WIFI) {
-                InternetValidationStatus.NOT_INSPECTED_NO_SINGLE_WIFI_NETWORK
-            } else {
-                nonWifiValidationStatus(defaultRoute)
-            },
+            bindingStatus = NetworkBindingStatus.NOT_APPLICABLE,
             singleNetworkVerified = false,
             androidApiLevel = input.sdkInt
         )
     }
 
     if (defaultRoute != DefaultRouteContext.WIFI) {
+        val assoc = when (input.legacySupplicantPhaseBefore) {
+            ConnectionSupplicantPhase.DISCONNECTED -> WifiAssociationStatus.DISCONNECTED
+            ConnectionSupplicantPhase.TRANSITIONAL -> WifiAssociationStatus.NOT_COMPLETED
+            ConnectionSupplicantPhase.UNKNOWN -> WifiAssociationStatus.REDACTED_OR_UNAVAILABLE
+            ConnectionSupplicantPhase.COMPLETED ->
+                if (legacyBssidBefore != null) WifiAssociationStatus.ASSOCIATED
+                else WifiAssociationStatus.REDACTED_OR_UNAVAILABLE
+        }
         return ConnectionHealthSnapshot(
             checkedAtElapsedMs = checkedAtElapsedMs,
             checkedAtWallMs = checkedAtWallMs,
             defaultRoute = defaultRoute,
-            wifiAssociation = WifiAssociationStatus.ASSOCIATED,
+            wifiAssociation = assoc,
             localAddress = nonWifiLocalAddressStatus(defaultRoute),
             internetValidation = nonWifiValidationStatus(defaultRoute),
+            bindingStatus = NetworkBindingStatus.NOT_APPLICABLE,
             singleNetworkVerified = false,
             androidApiLevel = input.sdkInt
         )
     }
 
-    val localAddress = evaluateLocalAddress(input.hasLinkProperties, input.addressSummary)
-    val internetValidation = evaluateInternetValidation(
-        hasInternet = input.hasInternetCapability,
-        hasValidated = input.hasValidatedCapability,
-        hasCaptivePortal = input.hasCaptivePortalCapability
-    )
+    // defaultRoute == WIFI: detect stable mismatch between network-scoped and legacy WifiInfo.
+    val bssidMismatch = transportBssidBefore != null &&
+        legacyBssidBefore != null &&
+        transportBssidBefore != legacyBssidBefore
+    val phaseMismatch = checkTransportBefore &&
+        input.hasLegacyWifiInfoBefore &&
+        input.transportSupplicantPhaseBefore != ConnectionSupplicantPhase.UNKNOWN &&
+        input.legacySupplicantPhaseBefore != ConnectionSupplicantPhase.UNKNOWN &&
+        input.transportSupplicantPhaseBefore != input.legacySupplicantPhaseBefore
+    if (bssidMismatch || phaseMismatch) {
+        return ConnectionHealthSnapshot(
+            checkedAtElapsedMs = checkedAtElapsedMs,
+            checkedAtWallMs = checkedAtWallMs,
+            defaultRoute = DefaultRouteContext.WIFI,
+            wifiAssociation = WifiAssociationStatus.CONTRADICTORY_EVIDENCE,
+            localAddress = LocalAddressStatus.NOT_INSPECTED_BINDING_UNVERIFIED,
+            internetValidation = InternetValidationStatus.NOT_INSPECTED_BINDING_UNVERIFIED,
+            bindingStatus = NetworkBindingStatus.MISMATCHED_EVIDENCE,
+            singleNetworkVerified = false,
+            androidApiLevel = input.sdkInt
+        )
+    }
 
-    return ConnectionHealthSnapshot(
-        checkedAtElapsedMs = checkedAtElapsedMs,
-        checkedAtWallMs = checkedAtWallMs,
-        defaultRoute = DefaultRouteContext.WIFI,
-        wifiAssociation = WifiAssociationStatus.ASSOCIATED,
-        localAddress = localAddress,
-        internetValidation = internetValidation,
-        singleNetworkVerified = true,
-        androidApiLevel = input.sdkInt
-    )
+    // Prefer network-scoped WifiInfo from NetworkCapabilities.getTransportInfo() (API 29+).
+    if (checkTransportBefore) {
+        return when (input.transportSupplicantPhaseBefore) {
+            ConnectionSupplicantPhase.DISCONNECTED -> ConnectionHealthSnapshot(
+                checkedAtElapsedMs = checkedAtElapsedMs,
+                checkedAtWallMs = checkedAtWallMs,
+                defaultRoute = DefaultRouteContext.WIFI,
+                wifiAssociation = WifiAssociationStatus.CONTRADICTORY_EVIDENCE,
+                localAddress = LocalAddressStatus.CONTRADICTORY_EVIDENCE,
+                internetValidation = InternetValidationStatus.CONTRADICTORY_EVIDENCE,
+                bindingStatus = NetworkBindingStatus.NOT_APPLICABLE,
+                singleNetworkVerified = false,
+                androidApiLevel = input.sdkInt
+            )
+            ConnectionSupplicantPhase.TRANSITIONAL -> ConnectionHealthSnapshot(
+                checkedAtElapsedMs = checkedAtElapsedMs,
+                checkedAtWallMs = checkedAtWallMs,
+                defaultRoute = DefaultRouteContext.WIFI,
+                wifiAssociation = WifiAssociationStatus.NOT_COMPLETED,
+                localAddress = LocalAddressStatus.NOT_INSPECTED_NO_SINGLE_WIFI_NETWORK,
+                internetValidation = InternetValidationStatus.NOT_INSPECTED_NO_SINGLE_WIFI_NETWORK,
+                bindingStatus = NetworkBindingStatus.NOT_APPLICABLE,
+                singleNetworkVerified = false,
+                androidApiLevel = input.sdkInt
+            )
+            ConnectionSupplicantPhase.UNKNOWN -> ConnectionHealthSnapshot(
+                checkedAtElapsedMs = checkedAtElapsedMs,
+                checkedAtWallMs = checkedAtWallMs,
+                defaultRoute = DefaultRouteContext.WIFI,
+                wifiAssociation = WifiAssociationStatus.REDACTED_OR_UNAVAILABLE,
+                localAddress = LocalAddressStatus.NOT_INSPECTED_NO_SINGLE_WIFI_NETWORK,
+                internetValidation = InternetValidationStatus.NOT_INSPECTED_NO_SINGLE_WIFI_NETWORK,
+                bindingStatus = NetworkBindingStatus.NOT_APPLICABLE,
+                singleNetworkVerified = false,
+                androidApiLevel = input.sdkInt
+            )
+            ConnectionSupplicantPhase.COMPLETED -> {
+                if (transportBssidBefore == null) {
+                    val legacyCompletedWithBssid =
+                        input.legacySupplicantPhaseBefore == ConnectionSupplicantPhase.COMPLETED &&
+                            legacyBssidBefore != null
+                    ConnectionHealthSnapshot(
+                        checkedAtElapsedMs = checkedAtElapsedMs,
+                        checkedAtWallMs = checkedAtWallMs,
+                        defaultRoute = DefaultRouteContext.WIFI,
+                        wifiAssociation = if (legacyCompletedWithBssid) {
+                            WifiAssociationStatus.ASSOCIATED
+                        } else {
+                            WifiAssociationStatus.REDACTED_OR_UNAVAILABLE
+                        },
+                        localAddress = LocalAddressStatus.NOT_INSPECTED_BINDING_UNVERIFIED,
+                        internetValidation = InternetValidationStatus.NOT_INSPECTED_BINDING_UNVERIFIED,
+                        bindingStatus = NetworkBindingStatus.NETWORK_SCOPED_REDACTED,
+                        singleNetworkVerified = false,
+                        androidApiLevel = input.sdkInt
+                    )
+                } else {
+                    ConnectionHealthSnapshot(
+                        checkedAtElapsedMs = checkedAtElapsedMs,
+                        checkedAtWallMs = checkedAtWallMs,
+                        defaultRoute = DefaultRouteContext.WIFI,
+                        wifiAssociation = WifiAssociationStatus.ASSOCIATED,
+                        localAddress = evaluateLocalAddress(input.hasLinkProperties, input.addressSummary),
+                        internetValidation = evaluateInternetValidation(
+                            hasInternet = input.hasInternetCapability,
+                            hasValidated = input.hasValidatedCapability,
+                            hasCaptivePortal = input.hasCaptivePortalCapability
+                        ),
+                        bindingStatus = NetworkBindingStatus.VERIFIED_NETWORK_SCOPED,
+                        singleNetworkVerified = true,
+                        androidApiLevel = input.sdkInt
+                    )
+                }
+            }
+        }
+    }
+
+    // Legacy WifiManager fallback: cannot prove association refers to the same concurrent Wi-Fi Network.
+    val fallbackBinding = if (!supportsTransportInfo) {
+        NetworkBindingStatus.LEGACY_FALLBACK_UNAVAILABLE
+    } else {
+        NetworkBindingStatus.NETWORK_SCOPED_MISSING
+    }
+    return when (input.legacySupplicantPhaseBefore) {
+        ConnectionSupplicantPhase.DISCONNECTED -> ConnectionHealthSnapshot(
+            checkedAtElapsedMs = checkedAtElapsedMs,
+            checkedAtWallMs = checkedAtWallMs,
+            defaultRoute = DefaultRouteContext.WIFI,
+            wifiAssociation = WifiAssociationStatus.CONTRADICTORY_EVIDENCE,
+            localAddress = LocalAddressStatus.CONTRADICTORY_EVIDENCE,
+            internetValidation = InternetValidationStatus.CONTRADICTORY_EVIDENCE,
+            bindingStatus = NetworkBindingStatus.NOT_APPLICABLE,
+            singleNetworkVerified = false,
+            androidApiLevel = input.sdkInt
+        )
+        ConnectionSupplicantPhase.TRANSITIONAL -> ConnectionHealthSnapshot(
+            checkedAtElapsedMs = checkedAtElapsedMs,
+            checkedAtWallMs = checkedAtWallMs,
+            defaultRoute = DefaultRouteContext.WIFI,
+            wifiAssociation = WifiAssociationStatus.NOT_COMPLETED,
+            localAddress = LocalAddressStatus.NOT_INSPECTED_NO_SINGLE_WIFI_NETWORK,
+            internetValidation = InternetValidationStatus.NOT_INSPECTED_NO_SINGLE_WIFI_NETWORK,
+            bindingStatus = NetworkBindingStatus.NOT_APPLICABLE,
+            singleNetworkVerified = false,
+            androidApiLevel = input.sdkInt
+        )
+        ConnectionSupplicantPhase.UNKNOWN -> ConnectionHealthSnapshot(
+            checkedAtElapsedMs = checkedAtElapsedMs,
+            checkedAtWallMs = checkedAtWallMs,
+            defaultRoute = DefaultRouteContext.WIFI,
+            wifiAssociation = WifiAssociationStatus.REDACTED_OR_UNAVAILABLE,
+            localAddress = LocalAddressStatus.NOT_INSPECTED_NO_SINGLE_WIFI_NETWORK,
+            internetValidation = InternetValidationStatus.NOT_INSPECTED_NO_SINGLE_WIFI_NETWORK,
+            bindingStatus = fallbackBinding,
+            singleNetworkVerified = false,
+            androidApiLevel = input.sdkInt
+        )
+        ConnectionSupplicantPhase.COMPLETED -> ConnectionHealthSnapshot(
+            checkedAtElapsedMs = checkedAtElapsedMs,
+            checkedAtWallMs = checkedAtWallMs,
+            defaultRoute = DefaultRouteContext.WIFI,
+            wifiAssociation = if (legacyBssidBefore != null) {
+                WifiAssociationStatus.ASSOCIATED
+            } else {
+                WifiAssociationStatus.REDACTED_OR_UNAVAILABLE
+            },
+            localAddress = LocalAddressStatus.NOT_INSPECTED_BINDING_UNVERIFIED,
+            internetValidation = InternetValidationStatus.NOT_INSPECTED_BINDING_UNVERIFIED,
+            bindingStatus = fallbackBinding,
+            singleNetworkVerified = false,
+            androidApiLevel = input.sdkInt
+        )
+    }
 }
 
 private fun nonWifiLocalAddressStatus(defaultRoute: DefaultRouteContext): LocalAddressStatus = when (defaultRoute) {
@@ -440,6 +577,7 @@ internal fun unavailableConnectionHealthSnapshot(
     } else {
         InternetValidationStatus.UNAVAILABLE
     },
+    bindingStatus = NetworkBindingStatus.NOT_APPLICABLE,
     singleNetworkVerified = false,
     androidApiLevel = sdkInt
 )
@@ -477,6 +615,7 @@ internal fun formatConnectionHealthReview(
             appendLine("${labels.labelLocalAddresses}: ${labels.localAddressLabel(snapshot.localAddress)}")
             appendLine("${labels.labelInternetValidation}: ${labels.validationLabel(snapshot.internetValidation)}")
             appendLine("${labels.labelSingleNetwork}: ${if (snapshot.singleNetworkVerified) labels.valueYes else labels.valueNo}")
+            appendLine(labels.bindingExplanation(snapshot.bindingStatus))
         }
         appendLine("${labels.labelAndroidApi}: $apiText")
         appendLine()
@@ -506,11 +645,12 @@ private fun defaultRouteEnglishLabel(context: DefaultRouteContext): String = whe
 
 private fun associationEnglishLabel(status: WifiAssociationStatus): String = when (status) {
     WifiAssociationStatus.ASSOCIATED -> "Associated"
+    WifiAssociationStatus.NOT_COMPLETED -> "Not completed (connecting or dormant)"
     WifiAssociationStatus.DISCONNECTED -> "Disconnected"
     WifiAssociationStatus.WIFI_OFF -> "Wi-Fi is off"
     WifiAssociationStatus.PERMISSION_MISSING -> "Precise location permission missing"
     WifiAssociationStatus.REDACTED_OR_UNAVAILABLE -> "Unavailable or redacted"
-    WifiAssociationStatus.NETWORK_CHANGED_MID_READ -> "Changed during read (re-check)"
+    WifiAssociationStatus.NETWORK_CHANGED_MID_READ -> "Changed during read (check again)"
     WifiAssociationStatus.CONTRADICTORY_EVIDENCE -> "Contradictory system state"
     WifiAssociationStatus.UNSUPPORTED_API -> "Unavailable on this Android version"
     WifiAssociationStatus.UNAVAILABLE -> "Unavailable"
@@ -525,8 +665,9 @@ private fun localAddressEnglishLabel(status: LocalAddressStatus): String = when 
     LocalAddressStatus.NOT_INSPECTED_NOT_WIFI_DEFAULT -> "Not inspected (Wi-Fi is not the default network)"
     LocalAddressStatus.NOT_INSPECTED_VPN_DEFAULT -> "Not inspected (VPN is the default network)"
     LocalAddressStatus.NOT_INSPECTED_PERMISSION_MISSING -> "Not inspected (permission missing)"
+    LocalAddressStatus.NOT_INSPECTED_BINDING_UNVERIFIED -> "Not inspected (same Wi-Fi network not verified)"
     LocalAddressStatus.NOT_INSPECTED_NO_SINGLE_WIFI_NETWORK -> "Not inspected (no single Wi-Fi network)"
-    LocalAddressStatus.NETWORK_CHANGED_MID_READ -> "Changed during read (re-check)"
+    LocalAddressStatus.NETWORK_CHANGED_MID_READ -> "Changed during read (check again)"
     LocalAddressStatus.CONTRADICTORY_EVIDENCE -> "Contradictory system state"
     LocalAddressStatus.UNSUPPORTED_API -> "Unavailable on this Android version"
     LocalAddressStatus.UNAVAILABLE -> "Unavailable"
@@ -542,11 +683,27 @@ private fun validationEnglishLabel(status: InternetValidationStatus): String = w
     InternetValidationStatus.NOT_ATTRIBUTED_OTHER_DEFAULT -> "Not attributed to Wi-Fi (other default)"
     InternetValidationStatus.NOT_INSPECTED_NO_DEFAULT -> "Not inspected (no default network)"
     InternetValidationStatus.NOT_INSPECTED_PERMISSION_MISSING -> "Not inspected (permission missing)"
+    InternetValidationStatus.NOT_INSPECTED_BINDING_UNVERIFIED -> "Not inspected (same Wi-Fi network not verified)"
     InternetValidationStatus.NOT_INSPECTED_NO_SINGLE_WIFI_NETWORK -> "Not inspected (no single Wi-Fi network)"
-    InternetValidationStatus.NETWORK_CHANGED_MID_READ -> "Changed during read (re-check)"
+    InternetValidationStatus.NETWORK_CHANGED_MID_READ -> "Changed during read (check again)"
     InternetValidationStatus.CONTRADICTORY_EVIDENCE -> "Contradictory system state"
     InternetValidationStatus.UNSUPPORTED_API -> "Unavailable on this Android version"
     InternetValidationStatus.UNAVAILABLE -> "Unavailable"
+}
+
+private fun bindingExplanationEnglish(status: NetworkBindingStatus): String = when (status) {
+    NetworkBindingStatus.VERIFIED_NETWORK_SCOPED ->
+        "All three observations matched the same default Wi-Fi network via NetworkCapabilities transport info."
+    NetworkBindingStatus.LEGACY_FALLBACK_UNAVAILABLE ->
+        "This Android version lacks network-scoped WifiInfo in NetworkCapabilities, so legacy WifiManager cannot prove all three observations share one Wi-Fi network."
+    NetworkBindingStatus.NETWORK_SCOPED_MISSING ->
+        "NetworkCapabilities did not include Wi-Fi transport info, so legacy WifiManager cannot prove all three observations share one Wi-Fi network."
+    NetworkBindingStatus.NETWORK_SCOPED_REDACTED ->
+        "Android redacted Wi-Fi transport info on the synchronous network query, so association, addresses, and validation could not be verified as the same Wi-Fi network."
+    NetworkBindingStatus.MISMATCHED_EVIDENCE ->
+        "Network-scoped Wi-Fi info and WifiManager disagreed, so all three observations could not be tied to one verified Wi-Fi network."
+    NetworkBindingStatus.NOT_APPLICABLE ->
+        "Not bound to a single default Wi-Fi network, so cellular or VPN validation is not attributed to Wi-Fi."
 }
 
 private fun checklistEnglishLabel(item: RouterReviewItem): String = when (item) {

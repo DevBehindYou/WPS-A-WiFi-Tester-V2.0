@@ -1,5 +1,6 @@
 package com.wpsa.tester.wifi
 
+import android.net.wifi.SupplicantState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -12,9 +13,6 @@ class ConnectionHealthTest {
         sdkInt: Int = 34,
         wifiEnabled: Boolean = true,
         hasFineLocationPermission: Boolean = true,
-        hasWifiInfo: Boolean = true,
-        supplicantDisconnected: Boolean = false,
-        rawBssidBefore: String? = "AA:BB:CC:DD:EE:01",
         activeNetworkPresent: Boolean = true,
         activeNetworkIdBefore: String? = "net-100",
         hasCapabilities: Boolean = true,
@@ -24,19 +22,27 @@ class ConnectionHealthTest {
         hasInternetCapability: Boolean = true,
         hasValidatedCapability: Boolean = true,
         hasCaptivePortalCapability: Boolean = false,
+        hasTransportWifiInfoBefore: Boolean = true,
+        transportSupplicantPhaseBefore: ConnectionSupplicantPhase = ConnectionSupplicantPhase.COMPLETED,
+        transportBssidBefore: String? = "AA:BB:CC:DD:EE:01",
+        hasLegacyWifiInfoBefore: Boolean = true,
+        legacySupplicantPhaseBefore: ConnectionSupplicantPhase = ConnectionSupplicantPhase.COMPLETED,
+        legacyBssidBefore: String? = "AA:BB:CC:DD:EE:01",
         hasLinkProperties: Boolean = true,
         addressSummary: AddressSummary? = AddressSummary(hasUsableIpv4 = true, hasUsableIpv6 = false, sawAnyAddress = true),
         wifiEnabledAfter: Boolean = wifiEnabled,
         hasFineLocationPermissionAfter: Boolean = hasFineLocationPermission,
         activeNetworkIdAfter: String? = activeNetworkIdBefore,
-        rawBssidAfter: String? = rawBssidBefore
+        hasTransportWifiInfoAfter: Boolean = hasTransportWifiInfoBefore,
+        transportSupplicantPhaseAfter: ConnectionSupplicantPhase = transportSupplicantPhaseBefore,
+        transportBssidAfter: String? = transportBssidBefore,
+        hasLegacyWifiInfoAfter: Boolean = hasLegacyWifiInfoBefore,
+        legacySupplicantPhaseAfter: ConnectionSupplicantPhase = legacySupplicantPhaseBefore,
+        legacyBssidAfter: String? = legacyBssidBefore
     ) = ConnectionEvidenceInput(
         sdkInt = sdkInt,
         wifiEnabled = wifiEnabled,
         hasFineLocationPermission = hasFineLocationPermission,
-        hasWifiInfo = hasWifiInfo,
-        supplicantDisconnected = supplicantDisconnected,
-        rawBssidBefore = rawBssidBefore,
         activeNetworkPresent = activeNetworkPresent,
         activeNetworkIdBefore = activeNetworkIdBefore,
         hasCapabilities = hasCapabilities,
@@ -46,12 +52,23 @@ class ConnectionHealthTest {
         hasInternetCapability = hasInternetCapability,
         hasValidatedCapability = hasValidatedCapability,
         hasCaptivePortalCapability = hasCaptivePortalCapability,
+        hasTransportWifiInfoBefore = hasTransportWifiInfoBefore,
+        transportSupplicantPhaseBefore = transportSupplicantPhaseBefore,
+        transportBssidBefore = transportBssidBefore,
+        hasLegacyWifiInfoBefore = hasLegacyWifiInfoBefore,
+        legacySupplicantPhaseBefore = legacySupplicantPhaseBefore,
+        legacyBssidBefore = legacyBssidBefore,
         hasLinkProperties = hasLinkProperties,
         addressSummary = addressSummary,
         wifiEnabledAfter = wifiEnabledAfter,
         hasFineLocationPermissionAfter = hasFineLocationPermissionAfter,
         activeNetworkIdAfter = activeNetworkIdAfter,
-        rawBssidAfter = rawBssidAfter
+        hasTransportWifiInfoAfter = hasTransportWifiInfoAfter,
+        transportSupplicantPhaseAfter = transportSupplicantPhaseAfter,
+        transportBssidAfter = transportBssidAfter,
+        hasLegacyWifiInfoAfter = hasLegacyWifiInfoAfter,
+        legacySupplicantPhaseAfter = legacySupplicantPhaseAfter,
+        legacyBssidAfter = legacyBssidAfter
     )
 
     private fun evaluate(input: ConnectionEvidenceInput) = evaluateConnectionHealth(
@@ -59,6 +76,181 @@ class ConnectionHealthTest {
         checkedAtElapsedMs = 50_000L,
         checkedAtWallMs = 1_767_000_000_000L
     )
+
+    @Test
+    fun mapSupplicantPhaseRequiresPositiveCompletedState() {
+        assertEquals(ConnectionSupplicantPhase.COMPLETED, mapSupplicantPhase(SupplicantState.COMPLETED))
+        assertEquals(ConnectionSupplicantPhase.DISCONNECTED, mapSupplicantPhase(SupplicantState.DISCONNECTED))
+        listOf(
+            SupplicantState.SCANNING,
+            SupplicantState.ASSOCIATING,
+            SupplicantState.ASSOCIATED,
+            SupplicantState.AUTHENTICATING,
+            SupplicantState.FOUR_WAY_HANDSHAKE,
+            SupplicantState.GROUP_HANDSHAKE,
+            SupplicantState.DORMANT,
+            SupplicantState.INACTIVE,
+            SupplicantState.INTERFACE_DISABLED
+        ).forEach { state ->
+            assertEquals("Expected TRANSITIONAL for $state", ConnectionSupplicantPhase.TRANSITIONAL, mapSupplicantPhase(state))
+        }
+        assertEquals(ConnectionSupplicantPhase.UNKNOWN, mapSupplicantPhase(SupplicantState.UNINITIALIZED))
+        assertEquals(ConnectionSupplicantPhase.UNKNOWN, mapSupplicantPhase(SupplicantState.INVALID))
+        assertEquals(ConnectionSupplicantPhase.UNKNOWN, mapSupplicantPhase(null))
+    }
+
+    @Test
+    fun transitionalAndMissingSupplicantStatesNeverYieldVerifiedAssociation() {
+        listOf(
+            SupplicantState.SCANNING,
+            SupplicantState.ASSOCIATING,
+            SupplicantState.DORMANT
+        ).forEach { state ->
+            val phase = mapSupplicantPhase(state)
+            val snap = evaluate(
+                baseInput(
+                    transportSupplicantPhaseBefore = phase,
+                    transportSupplicantPhaseAfter = phase,
+                    legacySupplicantPhaseBefore = phase,
+                    legacySupplicantPhaseAfter = phase
+                )
+            )
+            assertFalse("Expected unverified for $state", snap.singleNetworkVerified)
+            assertEquals(WifiAssociationStatus.NOT_COMPLETED, snap.wifiAssociation)
+            assertEquals(LocalAddressStatus.NOT_INSPECTED_NO_SINGLE_WIFI_NETWORK, snap.localAddress)
+            assertEquals(InternetValidationStatus.NOT_INSPECTED_NO_SINGLE_WIFI_NETWORK, snap.internetValidation)
+        }
+
+        val missingState = evaluate(
+            baseInput(
+                transportSupplicantPhaseBefore = ConnectionSupplicantPhase.UNKNOWN,
+                transportSupplicantPhaseAfter = ConnectionSupplicantPhase.UNKNOWN,
+                legacySupplicantPhaseBefore = ConnectionSupplicantPhase.UNKNOWN,
+                legacySupplicantPhaseAfter = ConnectionSupplicantPhase.UNKNOWN
+            )
+        )
+        assertFalse(missingState.singleNetworkVerified)
+        assertEquals(WifiAssociationStatus.REDACTED_OR_UNAVAILABLE, missingState.wifiAssociation)
+        assertEquals(LocalAddressStatus.NOT_INSPECTED_NO_SINGLE_WIFI_NETWORK, missingState.localAddress)
+        assertEquals(InternetValidationStatus.NOT_INSPECTED_NO_SINGLE_WIFI_NETWORK, missingState.internetValidation)
+    }
+
+    @Test
+    fun completedToDisconnectedWithUnchangedBssidAndHandleIsRejected() {
+        val transportDrop = evaluate(
+            baseInput(
+                transportSupplicantPhaseBefore = ConnectionSupplicantPhase.COMPLETED,
+                transportSupplicantPhaseAfter = ConnectionSupplicantPhase.DISCONNECTED,
+                transportBssidBefore = "AA:BB:CC:DD:EE:01",
+                transportBssidAfter = "AA:BB:CC:DD:EE:01",
+                activeNetworkIdBefore = "net-100",
+                activeNetworkIdAfter = "net-100"
+            )
+        )
+        assertFalse(transportDrop.singleNetworkVerified)
+        assertEquals(WifiAssociationStatus.NETWORK_CHANGED_MID_READ, transportDrop.wifiAssociation)
+        assertEquals(LocalAddressStatus.NETWORK_CHANGED_MID_READ, transportDrop.localAddress)
+        assertEquals(InternetValidationStatus.NETWORK_CHANGED_MID_READ, transportDrop.internetValidation)
+
+        val legacyDrop = evaluate(
+            baseInput(
+                hasTransportWifiInfoBefore = false,
+                hasTransportWifiInfoAfter = false,
+                legacySupplicantPhaseBefore = ConnectionSupplicantPhase.COMPLETED,
+                legacySupplicantPhaseAfter = ConnectionSupplicantPhase.DISCONNECTED,
+                legacyBssidBefore = "AA:BB:CC:DD:EE:01",
+                legacyBssidAfter = "AA:BB:CC:DD:EE:01",
+                activeNetworkIdBefore = "net-100",
+                activeNetworkIdAfter = "net-100"
+            )
+        )
+        assertFalse(legacyDrop.singleNetworkVerified)
+        assertEquals(WifiAssociationStatus.NETWORK_CHANGED_MID_READ, legacyDrop.wifiAssociation)
+        assertEquals(LocalAddressStatus.NETWORK_CHANGED_MID_READ, legacyDrop.localAddress)
+        assertEquals(InternetValidationStatus.NETWORK_CHANGED_MID_READ, legacyDrop.internetValidation)
+    }
+
+    @Test
+    fun handlesNetworkScopedBindingMismatchMissingRedactedLegacyFallbackAndVerifiedMatch() {
+        // Stable mismatched BSSIDs (e.g., concurrent Wi-Fi connections).
+        val mismatchedBssid = evaluate(
+            baseInput(
+                transportBssidBefore = "AA:BB:CC:DD:EE:01",
+                transportBssidAfter = "AA:BB:CC:DD:EE:01",
+                legacyBssidBefore = "AA:BB:CC:DD:EE:02",
+                legacyBssidAfter = "AA:BB:CC:DD:EE:02"
+            )
+        )
+        assertFalse(mismatchedBssid.singleNetworkVerified)
+        assertEquals(NetworkBindingStatus.MISMATCHED_EVIDENCE, mismatchedBssid.bindingStatus)
+        assertEquals(WifiAssociationStatus.CONTRADICTORY_EVIDENCE, mismatchedBssid.wifiAssociation)
+        assertEquals(LocalAddressStatus.NOT_INSPECTED_BINDING_UNVERIFIED, mismatchedBssid.localAddress)
+        assertEquals(InternetValidationStatus.NOT_INSPECTED_BINDING_UNVERIFIED, mismatchedBssid.internetValidation)
+
+        // Stable mismatched supplicant phases.
+        val mismatchedPhase = evaluate(
+            baseInput(
+                transportSupplicantPhaseBefore = ConnectionSupplicantPhase.COMPLETED,
+                transportSupplicantPhaseAfter = ConnectionSupplicantPhase.COMPLETED,
+                legacySupplicantPhaseBefore = ConnectionSupplicantPhase.DISCONNECTED,
+                legacySupplicantPhaseAfter = ConnectionSupplicantPhase.DISCONNECTED
+            )
+        )
+        assertFalse(mismatchedPhase.singleNetworkVerified)
+        assertEquals(NetworkBindingStatus.MISMATCHED_EVIDENCE, mismatchedPhase.bindingStatus)
+
+        // Missing network-scoped transportInfo on API 34 with valid legacy fallback.
+        val missingTransportInfo = evaluate(
+            baseInput(hasTransportWifiInfoBefore = false, hasTransportWifiInfoAfter = false)
+        )
+        assertFalse(missingTransportInfo.singleNetworkVerified)
+        assertEquals(NetworkBindingStatus.NETWORK_SCOPED_MISSING, missingTransportInfo.bindingStatus)
+        assertEquals(WifiAssociationStatus.ASSOCIATED, missingTransportInfo.wifiAssociation)
+        assertEquals(LocalAddressStatus.NOT_INSPECTED_BINDING_UNVERIFIED, missingTransportInfo.localAddress)
+        assertEquals(InternetValidationStatus.NOT_INSPECTED_BINDING_UNVERIFIED, missingTransportInfo.internetValidation)
+
+        // Redacted network-scoped transportInfo BSSID on API 34 with valid legacy fallback.
+        val redactedTransportInfo = evaluate(
+            baseInput(
+                transportBssidBefore = "02:00:00:00:00:00",
+                transportBssidAfter = "02:00:00:00:00:00"
+            )
+        )
+        assertFalse(redactedTransportInfo.singleNetworkVerified)
+        assertEquals(NetworkBindingStatus.NETWORK_SCOPED_REDACTED, redactedTransportInfo.bindingStatus)
+        assertEquals(WifiAssociationStatus.ASSOCIATED, redactedTransportInfo.wifiAssociation)
+        assertEquals(LocalAddressStatus.NOT_INSPECTED_BINDING_UNVERIFIED, redactedTransportInfo.localAddress)
+        assertEquals(InternetValidationStatus.NOT_INSPECTED_BINDING_UNVERIFIED, redactedTransportInfo.internetValidation)
+
+        // Legacy fallback on API 28 where NetworkCapabilities.getTransportInfo() does not exist.
+        val legacyApi28 = evaluate(
+            baseInput(
+                sdkInt = 28,
+                hasTransportWifiInfoBefore = false,
+                hasTransportWifiInfoAfter = false
+            )
+        )
+        assertFalse(legacyApi28.singleNetworkVerified)
+        assertEquals(NetworkBindingStatus.LEGACY_FALLBACK_UNAVAILABLE, legacyApi28.bindingStatus)
+        assertEquals(WifiAssociationStatus.ASSOCIATED, legacyApi28.wifiAssociation)
+        assertEquals(LocalAddressStatus.NOT_INSPECTED_BINDING_UNVERIFIED, legacyApi28.localAddress)
+        assertEquals(InternetValidationStatus.NOT_INSPECTED_BINDING_UNVERIFIED, legacyApi28.internetValidation)
+
+        // Verified match via transportInfo alone (legacy absent).
+        val verifiedTransportOnly = evaluate(
+            baseInput(
+                hasLegacyWifiInfoBefore = false,
+                hasLegacyWifiInfoAfter = false,
+                legacyBssidBefore = null,
+                legacyBssidAfter = null
+            )
+        )
+        assertTrue(verifiedTransportOnly.singleNetworkVerified)
+        assertEquals(NetworkBindingStatus.VERIFIED_NETWORK_SCOPED, verifiedTransportOnly.bindingStatus)
+        assertEquals(WifiAssociationStatus.ASSOCIATED, verifiedTransportOnly.wifiAssociation)
+        assertEquals(LocalAddressStatus.IPV4_ONLY, verifiedTransportOnly.localAddress)
+        assertEquals(InternetValidationStatus.VALIDATED, verifiedTransportOnly.internetValidation)
+    }
 
     @Test
     fun classifyInetAddressesDistinguishesIpv4Ipv6DualStackAndExcludesNonUsable() {
@@ -242,22 +434,32 @@ class ConnectionHealthTest {
         assertEquals(InternetValidationStatus.NOT_ATTRIBUTED_CELLULAR_DEFAULT, wifiOffOnCellular.internetValidation)
 
         val disconnected = evaluate(
-            baseInput(supplicantDisconnected = true, activeNetworkPresent = false, hasCapabilities = false)
+            baseInput(
+                activeNetworkPresent = false,
+                hasCapabilities = false,
+                hasTransportWifiInfoBefore = false,
+                hasTransportWifiInfoAfter = false,
+                legacySupplicantPhaseBefore = ConnectionSupplicantPhase.DISCONNECTED,
+                legacySupplicantPhaseAfter = ConnectionSupplicantPhase.DISCONNECTED
+            )
         )
         assertEquals(WifiAssociationStatus.DISCONNECTED, disconnected.wifiAssociation)
         assertEquals(LocalAddressStatus.NOT_INSPECTED_NO_SINGLE_WIFI_NETWORK, disconnected.localAddress)
         assertEquals(InternetValidationStatus.NOT_INSPECTED_NO_DEFAULT, disconnected.internetValidation)
 
-        val redacted = evaluate(
-            baseInput(rawBssidBefore = "02:00:00:00:00:00", rawBssidAfter = "02:00:00:00:00:00")
+        val redactedBoth = evaluate(
+            baseInput(
+                transportBssidBefore = "02:00:00:00:00:00",
+                transportBssidAfter = "02:00:00:00:00:00",
+                legacyBssidBefore = "02:00:00:00:00:00",
+                legacyBssidAfter = "02:00:00:00:00:00"
+            )
         )
-        assertFalse(redacted.singleNetworkVerified)
-        assertEquals(WifiAssociationStatus.REDACTED_OR_UNAVAILABLE, redacted.wifiAssociation)
-        assertEquals(LocalAddressStatus.NOT_INSPECTED_NO_SINGLE_WIFI_NETWORK, redacted.localAddress)
-        assertEquals(InternetValidationStatus.NOT_INSPECTED_NO_SINGLE_WIFI_NETWORK, redacted.internetValidation)
-
-        val nullWifiInfo = evaluate(baseInput(hasWifiInfo = false, rawBssidBefore = null, rawBssidAfter = null))
-        assertEquals(WifiAssociationStatus.REDACTED_OR_UNAVAILABLE, nullWifiInfo.wifiAssociation)
+        assertFalse(redactedBoth.singleNetworkVerified)
+        assertEquals(NetworkBindingStatus.NETWORK_SCOPED_REDACTED, redactedBoth.bindingStatus)
+        assertEquals(WifiAssociationStatus.REDACTED_OR_UNAVAILABLE, redactedBoth.wifiAssociation)
+        assertEquals(LocalAddressStatus.NOT_INSPECTED_BINDING_UNVERIFIED, redactedBoth.localAddress)
+        assertEquals(InternetValidationStatus.NOT_INSPECTED_BINDING_UNVERIFIED, redactedBoth.internetValidation)
 
         val missingCaps = evaluate(baseInput(hasCapabilities = false))
         assertFalse(missingCaps.singleNetworkVerified)
@@ -278,10 +480,20 @@ class ConnectionHealthTest {
         val disconnectedMidRead = evaluate(baseInput(activeNetworkIdAfter = null))
         assertEquals(WifiAssociationStatus.NETWORK_CHANGED_MID_READ, disconnectedMidRead.wifiAssociation)
 
-        val bssidChanged = evaluate(baseInput(rawBssidAfter = "AA:BB:CC:DD:EE:02"))
+        val bssidChanged = evaluate(
+            baseInput(
+                transportBssidAfter = "AA:BB:CC:DD:EE:02",
+                legacyBssidAfter = "AA:BB:CC:DD:EE:02"
+            )
+        )
         assertEquals(WifiAssociationStatus.NETWORK_CHANGED_MID_READ, bssidChanged.wifiAssociation)
 
-        val bssidCaseOnlyEqual = evaluate(baseInput(rawBssidAfter = "aa:bb:cc:dd:ee:01"))
+        val bssidCaseOnlyEqual = evaluate(
+            baseInput(
+                transportBssidAfter = "aa:bb:cc:dd:ee:01",
+                legacyBssidAfter = "aa:bb:cc:dd:ee:01"
+            )
+        )
         assertTrue(bssidCaseOnlyEqual.singleNetworkVerified)
         assertEquals(WifiAssociationStatus.ASSOCIATED, bssidCaseOnlyEqual.wifiAssociation)
 
@@ -290,6 +502,9 @@ class ConnectionHealthTest {
 
         val permissionLostMidRead = evaluate(baseInput(hasFineLocationPermissionAfter = false))
         assertEquals(WifiAssociationStatus.NETWORK_CHANGED_MID_READ, permissionLostMidRead.wifiAssociation)
+
+        val transportInfoDisappeared = evaluate(baseInput(hasTransportWifiInfoAfter = false))
+        assertEquals(WifiAssociationStatus.NETWORK_CHANGED_MID_READ, transportInfoDisappeared.wifiAssociation)
     }
 
     @Test
@@ -300,7 +515,15 @@ class ConnectionHealthTest {
         assertEquals(LocalAddressStatus.CONTRADICTORY_EVIDENCE, wifiOffButWifiDefault.localAddress)
         assertEquals(InternetValidationStatus.CONTRADICTORY_EVIDENCE, wifiOffButWifiDefault.internetValidation)
 
-        val disconnectedButWifiDefault = evaluate(baseInput(supplicantDisconnected = true, transportWifi = true))
+        val disconnectedButWifiDefault = evaluate(
+            baseInput(
+                transportSupplicantPhaseBefore = ConnectionSupplicantPhase.DISCONNECTED,
+                transportSupplicantPhaseAfter = ConnectionSupplicantPhase.DISCONNECTED,
+                legacySupplicantPhaseBefore = ConnectionSupplicantPhase.DISCONNECTED,
+                legacySupplicantPhaseAfter = ConnectionSupplicantPhase.DISCONNECTED,
+                transportWifi = true
+            )
+        )
         assertEquals(WifiAssociationStatus.CONTRADICTORY_EVIDENCE, disconnectedButWifiDefault.wifiAssociation)
 
         val dualTransport = evaluate(baseInput(transportWifi = true, transportCellular = true, transportVpn = false))
@@ -341,8 +564,7 @@ class ConnectionHealthTest {
     }
 
     @Test
-    fun reviewPreviewSeparatesObservationsFromConfirmationsAndHasNoStringAllowlistFields() {
-        // Structural privacy guarantee: no arbitrary String fields exist on the preview input or snapshot.
+    fun reviewPreviewMatchesPanelBindingExplanationsAndHasNoStringAllowlistFields() {
         val inputStringFields = ConnectionHealthReviewInput::class.java.declaredFields.filter {
             it.type == String::class.java
         }
@@ -354,18 +576,22 @@ class ConnectionHealthTest {
 
         val snapshot = evaluate(
             baseInput(
-                rawBssidBefore = "DE:AD:BE:EF:12:34",
-                rawBssidAfter = "DE:AD:BE:EF:12:34",
+                transportBssidBefore = "DE:AD:BE:EF:12:34",
+                transportBssidAfter = "DE:AD:BE:EF:12:34",
+                legacyBssidBefore = "DE:AD:BE:EF:12:34",
+                legacyBssidAfter = "DE:AD:BE:EF:12:34",
                 activeNetworkIdBefore = "secret-handle-999",
                 activeNetworkIdAfter = "secret-handle-999"
             )
         )
+        val defaultLabels = ConnectionHealthPreviewLabels()
         val formatted = formatConnectionHealthReview(
             input = ConnectionHealthReviewInput(
                 snapshot = snapshot,
                 confirmedItems = setOf(RouterReviewItem.WPS_DISABLED, RouterReviewItem.ADMIN_PASSWORD_CHANGED),
                 androidApiLevel = 34
             ),
+            labels = defaultLabels,
             timeFormatter = { "12:34:56" }
         )
 
@@ -377,15 +603,33 @@ class ConnectionHealthTest {
         assertTrue(formatted.contains("Local addresses: IPv4 only"))
         assertTrue(formatted.contains("Internet validation: Validated by Android"))
         assertTrue(formatted.contains("Single Wi-Fi network verified: Yes"))
+        assertTrue(formatted.contains(defaultLabels.bindingExplanation(NetworkBindingStatus.VERIFIED_NETWORK_SCOPED)))
         assertTrue(formatted.contains("- WPS disabled in router settings: Confirmed"))
         assertTrue(formatted.contains("- Default router admin password changed: Confirmed"))
         assertTrue(formatted.contains("- WPA2/WPA3 (AES/SAE) selected: Not confirmed"))
-
-        // No raw identifier or address leakage.
         assertFalse(formatted.contains("DE:AD:BE:EF:12:34", ignoreCase = true))
         assertFalse(formatted.contains("secret-handle-999"))
         assertFalse(formatted.contains("192.168."))
         assertFalse(formatted.contains("2001:db8"))
+
+        val redacted = evaluate(
+            baseInput(
+                transportBssidBefore = "02:00:00:00:00:00",
+                transportBssidAfter = "02:00:00:00:00:00"
+            )
+        )
+        val redactedPreview = formatConnectionHealthReview(
+            input = ConnectionHealthReviewInput(
+                snapshot = redacted,
+                confirmedItems = emptySet(),
+                androidApiLevel = 34
+            ),
+            labels = defaultLabels,
+            timeFormatter = { "12:34:56" }
+        )
+        assertTrue(redactedPreview.contains("Single Wi-Fi network verified: No"))
+        assertTrue(redactedPreview.contains("Not inspected (same Wi-Fi network not verified)"))
+        assertTrue(redactedPreview.contains(defaultLabels.bindingExplanation(NetworkBindingStatus.NETWORK_SCOPED_REDACTED)))
 
         val uncheckedPreview = formatConnectionHealthReview(
             input = ConnectionHealthReviewInput(

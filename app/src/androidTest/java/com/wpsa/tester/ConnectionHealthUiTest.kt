@@ -36,6 +36,7 @@ import com.wpsa.tester.wifi.ConnectionHealthSnapshot
 import com.wpsa.tester.wifi.DefaultRouteContext
 import com.wpsa.tester.wifi.InternetValidationStatus
 import com.wpsa.tester.wifi.LocalAddressStatus
+import com.wpsa.tester.wifi.NetworkBindingStatus
 import com.wpsa.tester.wifi.RouterReviewItem
 import com.wpsa.tester.wifi.WifiAssociationStatus
 import com.wpsa.tester.wifi.formatConnectionHealthReview
@@ -56,6 +57,7 @@ class ConnectionHealthUiTest {
         association: WifiAssociationStatus = WifiAssociationStatus.ASSOCIATED,
         localAddress: LocalAddressStatus = LocalAddressStatus.IPV4_AND_IPV6,
         validation: InternetValidationStatus = InternetValidationStatus.VALIDATED,
+        binding: NetworkBindingStatus = NetworkBindingStatus.VERIFIED_NETWORK_SCOPED,
         verified: Boolean = true
     ) = ConnectionHealthSnapshot(
         checkedAtElapsedMs = 42_000L,
@@ -64,6 +66,7 @@ class ConnectionHealthUiTest {
         wifiAssociation = association,
         localAddress = localAddress,
         internetValidation = validation,
+        bindingStatus = binding,
         singleNetworkVerified = verified,
         androidApiLevel = 34
     )
@@ -90,6 +93,7 @@ class ConnectionHealthUiTest {
                             association = WifiAssociationStatus.ASSOCIATED,
                             localAddress = LocalAddressStatus.NOT_INSPECTED_VPN_DEFAULT,
                             validation = InternetValidationStatus.NOT_ATTRIBUTED_VPN_DEFAULT,
+                            binding = NetworkBindingStatus.NOT_APPLICABLE,
                             verified = false
                         )
                         permissionLost = false
@@ -113,6 +117,79 @@ class ConnectionHealthUiTest {
         }
         ui.onNodeWithText(context.getString(R.string.health_permission_lost_notice)).performScrollTo().assertIsDisplayed()
         ui.onNodeWithText(context.getString(R.string.health_val_vpn_default)).assertDoesNotExist()
+    }
+
+    @Test
+    fun panelAndFrozenPrivatePreviewAgreeOnUnverifiedRedactedBinding() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val labels = buildConnectionHealthLabels(context::getString)
+        val copied = mutableListOf<String>()
+        var preview by mutableStateOf<String?>(null)
+        var snapshot by mutableStateOf(
+            sampleSnapshot(
+                route = DefaultRouteContext.WIFI,
+                association = WifiAssociationStatus.ASSOCIATED,
+                localAddress = LocalAddressStatus.NOT_INSPECTED_BINDING_UNVERIFIED,
+                validation = InternetValidationStatus.NOT_INSPECTED_BINDING_UNVERIFIED,
+                binding = NetworkBindingStatus.NETWORK_SCOPED_REDACTED,
+                verified = false
+            )
+        )
+
+        ui.setContent {
+            preview?.let { report ->
+                ReportPreview(
+                    report = report,
+                    onCopy = { copied.add(it) },
+                    onDismiss = { preview = null }
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                ConnectionHealthCard(
+                    snapshot = snapshot,
+                    permissionLost = false,
+                    onCheckConnectionHealth = {}
+                )
+                GuidedRouterReviewCard(
+                    confirmedItems = emptySet(),
+                    onToggleItem = { _, _ -> },
+                    onPreviewReview = {
+                        preview = formatConnectionHealthReview(
+                            input = ConnectionHealthReviewInput(
+                                snapshot = snapshot,
+                                confirmedItems = emptySet(),
+                                androidApiLevel = 34
+                            ),
+                            labels = labels,
+                            timeFormatter = { "11:22:33" }
+                        )
+                    },
+                    onResetReview = {}
+                )
+            }
+        }
+
+        val expectedBindingNote = context.getString(R.string.health_binding_transport_redacted)
+        val expectedUnverified = context.getString(R.string.health_status_not_inspected_binding)
+        ui.onNodeWithText(expectedBindingNote).performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText(context.getString(R.string.action_preview_review)).performScrollTo().performClick()
+
+        val expectedFrozen = preview!!
+        assertTrue(expectedFrozen.contains(expectedBindingNote))
+        assertTrue(expectedFrozen.contains(expectedUnverified))
+        assertTrue(expectedFrozen.contains("${context.getString(R.string.health_label_single_network)}: ${context.getString(R.string.health_value_no)}"))
+
+        // Mutating live state underneath must not change copied frozen preview.
+        ui.runOnIdle {
+            snapshot = sampleSnapshot(binding = NetworkBindingStatus.VERIFIED_NETWORK_SCOPED, verified = true)
+        }
+        ui.onNodeWithText(context.getString(R.string.action_copy)).performClick()
+        assertEquals(listOf(expectedFrozen), copied)
     }
 
     @Test
@@ -206,12 +283,13 @@ class ConnectionHealthUiTest {
             val config = Configuration(base.resources.configuration).apply { setLocale(locale) }
             val localized = base.createConfigurationContext(config)
             val labels = buildConnectionHealthLabels(localized::getString)
-            val text = formatConnectionHealthReview(
+            val cellularText = formatConnectionHealthReview(
                 input = ConnectionHealthReviewInput(
                     snapshot = sampleSnapshot(
                         route = DefaultRouteContext.CELLULAR,
                         localAddress = LocalAddressStatus.NOT_INSPECTED_NOT_WIFI_DEFAULT,
                         validation = InternetValidationStatus.NOT_ATTRIBUTED_CELLULAR_DEFAULT,
+                        binding = NetworkBindingStatus.NOT_APPLICABLE,
                         verified = false
                     ),
                     confirmedItems = setOf(RouterReviewItem.WPS_DISABLED),
@@ -220,11 +298,35 @@ class ConnectionHealthUiTest {
                 labels = labels,
                 timeFormatter = { "09:15:00" }
             )
-            assertTrue("Missing '$expectedConfirmed' for $locale", text.contains(expectedConfirmed))
-            assertTrue(text.contains(localized.getString(R.string.health_val_cellular_default)))
-            assertTrue(text.contains(localized.getString(R.string.review_preview_section_android)))
-            assertTrue(text.contains(localized.getString(R.string.review_preview_section_user_confirmed)))
+            assertTrue("Missing '$expectedConfirmed' for $locale", cellularText.contains(expectedConfirmed))
+            assertTrue(cellularText.contains(localized.getString(R.string.health_val_cellular_default)))
+            assertTrue(cellularText.contains(localized.getString(R.string.review_preview_section_android)))
+            assertTrue(cellularText.contains(localized.getString(R.string.review_preview_section_user_confirmed)))
             assertTrue(localized.getString(R.string.health_checked_at_format, "09:15:00").contains("09:15:00"))
+
+            listOf(
+                NetworkBindingStatus.LEGACY_FALLBACK_UNAVAILABLE to R.string.health_binding_legacy_unavailable,
+                NetworkBindingStatus.NETWORK_SCOPED_MISSING to R.string.health_binding_transport_missing,
+                NetworkBindingStatus.NETWORK_SCOPED_REDACTED to R.string.health_binding_transport_redacted,
+                NetworkBindingStatus.MISMATCHED_EVIDENCE to R.string.health_binding_mismatched
+            ).forEach { (binding, resId) ->
+                val text = formatConnectionHealthReview(
+                    input = ConnectionHealthReviewInput(
+                        snapshot = sampleSnapshot(
+                            localAddress = LocalAddressStatus.NOT_INSPECTED_BINDING_UNVERIFIED,
+                            validation = InternetValidationStatus.NOT_INSPECTED_BINDING_UNVERIFIED,
+                            binding = binding,
+                            verified = false
+                        ),
+                        confirmedItems = emptySet(),
+                        androidApiLevel = 34
+                    ),
+                    labels = labels,
+                    timeFormatter = { "09:15:00" }
+                )
+                assertTrue("Missing binding note for $binding ($locale)", text.contains(localized.getString(resId)))
+                assertTrue(text.contains(localized.getString(R.string.health_status_not_inspected_binding)))
+            }
         }
     }
 
@@ -241,9 +343,10 @@ class ConnectionHealthUiTest {
                 ConnectionHealthCard(
                     snapshot = sampleSnapshot(
                         route = DefaultRouteContext.WIFI,
-                        localAddress = LocalAddressStatus.IPV4_AND_IPV6,
-                        validation = InternetValidationStatus.CAPTIVE_PORTAL,
-                        verified = true
+                        localAddress = LocalAddressStatus.NOT_INSPECTED_BINDING_UNVERIFIED,
+                        validation = InternetValidationStatus.NOT_INSPECTED_BINDING_UNVERIFIED,
+                        binding = NetworkBindingStatus.NETWORK_SCOPED_REDACTED,
+                        verified = false
                     ),
                     permissionLost = false,
                     onCheckConnectionHealth = {}
@@ -260,7 +363,7 @@ class ConnectionHealthUiTest {
         val labels = listOf(
             context.getString(R.string.health_heading),
             context.getString(R.string.action_check_connection_health),
-            context.getString(R.string.health_val_captive_portal),
+            context.getString(R.string.health_binding_transport_redacted),
             context.getString(R.string.review_heading),
             context.getString(R.string.review_item_wps_disabled),
             context.getString(R.string.action_preview_review),

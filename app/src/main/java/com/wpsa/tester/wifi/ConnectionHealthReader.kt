@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.wifi.SupplicantState
+import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.SystemClock
@@ -19,8 +20,11 @@ import javax.inject.Singleton
  * usable local address availability, and Android internet validation.
  *
  * Uses existing permissions only (ACCESS_NETWORK_STATE, ACCESS_WIFI_STATE,
- * and ACCESS_FINE_LOCATION). Performs no probes, polling, callbacks, scans,
- * or root commands, and never retains SSIDs, BSSIDs, or raw IP addresses.
+ * and ACCESS_FINE_LOCATION). Prefers network-scoped WifiInfo from
+ * NetworkCapabilities.getTransportInfo() (API 29+) and rechecks both
+ * network-scoped and legacy supplicant states after reading LinkProperties.
+ * Performs no probes, polling, callbacks, scans, or root commands, and never
+ * retains SSIDs, BSSIDs, or raw IP addresses.
  */
 @Singleton
 class ConnectionHealthReader @Inject constructor(
@@ -54,22 +58,20 @@ class ConnectionHealthReader @Inject constructor(
             val wifiEnabledBefore = wifi.isWifiEnabled
             val permittedBefore = hasFineLocationPermission()
             val networkBefore = cm.activeNetwork
-            val caps = networkBefore?.let { cm.getNetworkCapabilities(it) }
-            val transportWifi = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
-            val transportCellular = caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
-            val transportVpn = caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
-            val hasInternet = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-            val hasValidated = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+            val capsBefore = networkBefore?.let { cm.getNetworkCapabilities(it) }
+            val transportWifi = capsBefore?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+            val transportCellular = capsBefore?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+            val transportVpn = capsBefore?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+            val hasInternet = capsBefore?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+            val hasValidated = capsBefore?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
             val hasCaptivePortal =
-                caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL) == true
+                capsBefore?.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL) == true
 
-            val wifiInfoBefore = if (wifiEnabledBefore && permittedBefore) wifi.connectionInfo else null
-            val supplicantDisconnected =
-                wifiInfoBefore?.supplicantState == SupplicantState.DISCONNECTED
-            val bssidBefore = wifiInfoBefore?.bssid
+            val transportInfoBefore = extractTransportWifiInfo(capsBefore)
+            val legacyInfoBefore = if (wifiEnabledBefore && permittedBefore) wifi.connectionInfo else null
 
             val isPureWifiDefault = networkBefore != null &&
-                caps != null &&
+                capsBefore != null &&
                 transportWifi &&
                 !transportVpn &&
                 !transportCellular
@@ -86,31 +88,45 @@ class ConnectionHealthReader @Inject constructor(
             val wifiEnabledAfter = wifi.isWifiEnabled
             val permittedAfter = hasFineLocationPermission()
             val networkAfter = cm.activeNetwork
-            val bssidAfter = if (wifiEnabledAfter && permittedAfter) wifi.connectionInfo?.bssid else null
+            val capsAfter = if (wifiEnabledAfter && permittedAfter && isPureWifiDefault) {
+                networkAfter?.let { cm.getNetworkCapabilities(it) }
+            } else {
+                null
+            }
+            val transportInfoAfter = extractTransportWifiInfo(capsAfter)
+            val legacyInfoAfter = if (wifiEnabledAfter && permittedAfter) wifi.connectionInfo else null
 
             evaluateConnectionHealth(
                 input = ConnectionEvidenceInput(
                     sdkInt = Build.VERSION.SDK_INT,
                     wifiEnabled = wifiEnabledBefore,
                     hasFineLocationPermission = permittedBefore,
-                    hasWifiInfo = wifiInfoBefore != null,
-                    supplicantDisconnected = supplicantDisconnected,
-                    rawBssidBefore = bssidBefore,
                     activeNetworkPresent = networkBefore != null,
                     activeNetworkIdBefore = networkBefore?.networkHandle?.toString(),
-                    hasCapabilities = caps != null,
+                    hasCapabilities = capsBefore != null,
                     transportWifi = transportWifi,
                     transportCellular = transportCellular,
                     transportVpn = transportVpn,
                     hasInternetCapability = hasInternet,
                     hasValidatedCapability = hasValidated,
                     hasCaptivePortalCapability = hasCaptivePortal,
+                    hasTransportWifiInfoBefore = transportInfoBefore != null,
+                    transportSupplicantPhaseBefore = mapSupplicantPhase(transportInfoBefore?.supplicantState),
+                    transportBssidBefore = transportInfoBefore?.bssid,
+                    hasLegacyWifiInfoBefore = legacyInfoBefore != null,
+                    legacySupplicantPhaseBefore = mapSupplicantPhase(legacyInfoBefore?.supplicantState),
+                    legacyBssidBefore = legacyInfoBefore?.bssid,
                     hasLinkProperties = linkProperties != null,
                     addressSummary = addressSummary,
                     wifiEnabledAfter = wifiEnabledAfter,
                     hasFineLocationPermissionAfter = permittedAfter,
                     activeNetworkIdAfter = networkAfter?.networkHandle?.toString(),
-                    rawBssidAfter = bssidAfter
+                    hasTransportWifiInfoAfter = transportInfoAfter != null,
+                    transportSupplicantPhaseAfter = mapSupplicantPhase(transportInfoAfter?.supplicantState),
+                    transportBssidAfter = transportInfoAfter?.bssid,
+                    hasLegacyWifiInfoAfter = legacyInfoAfter != null,
+                    legacySupplicantPhaseAfter = mapSupplicantPhase(legacyInfoAfter?.supplicantState),
+                    legacyBssidAfter = legacyInfoAfter?.bssid
                 ),
                 checkedAtElapsedMs = checkedAtElapsedMs,
                 checkedAtWallMs = checkedAtWallMs
@@ -129,4 +145,26 @@ class ConnectionHealthReader @Inject constructor(
             )
         }
     }
+
+    private fun extractTransportWifiInfo(caps: NetworkCapabilities?): WifiInfo? {
+        if (caps == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        return caps.transportInfo as? WifiInfo
+    }
+}
+
+internal fun mapSupplicantPhase(state: SupplicantState?): ConnectionSupplicantPhase = when (state) {
+    SupplicantState.COMPLETED -> ConnectionSupplicantPhase.COMPLETED
+    SupplicantState.DISCONNECTED -> ConnectionSupplicantPhase.DISCONNECTED
+    SupplicantState.SCANNING,
+    SupplicantState.ASSOCIATING,
+    SupplicantState.ASSOCIATED,
+    SupplicantState.AUTHENTICATING,
+    SupplicantState.FOUR_WAY_HANDSHAKE,
+    SupplicantState.GROUP_HANDSHAKE,
+    SupplicantState.DORMANT,
+    SupplicantState.INACTIVE,
+    SupplicantState.INTERFACE_DISABLED -> ConnectionSupplicantPhase.TRANSITIONAL
+    SupplicantState.UNINITIALIZED,
+    SupplicantState.INVALID,
+    null -> ConnectionSupplicantPhase.UNKNOWN
 }
