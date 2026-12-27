@@ -32,6 +32,7 @@ import com.wpsa.tester.ui.screens.HomeScreen
 import com.wpsa.tester.ui.screens.LogsScreen
 import com.wpsa.tester.ui.screens.SettingsScreen
 import com.wpsa.tester.ui.theme.WpsTheme
+import com.wpsa.tester.wifi.ConnectionHealthReader
 import javax.inject.Inject
 
 sealed class Screen(val route: String, val title: Int, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
@@ -53,6 +54,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var settingsRepository: SettingsRepository
 
+    @Inject
+    lateinit var connectionHealthReader: ConnectionHealthReader
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
@@ -71,6 +75,7 @@ class MainActivity : ComponentActivity() {
             WpsTheme(darkTheme = isDarkTheme) {
                 MainAppContent(
                     deviceDiagnostics = deviceDiagnostics,
+                    connectionHealthReader = connectionHealthReader,
                     appLogger = appLogger,
                     settingsRepository = settingsRepository
                 )
@@ -83,6 +88,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MainAppContent(
     deviceDiagnostics: DeviceDiagnostics,
+    connectionHealthReader: ConnectionHealthReader,
     appLogger: AppLogger,
     settingsRepository: SettingsRepository
 ) {
@@ -144,7 +150,10 @@ fun MainAppContent(
                         HomeScreen()
                     }
                     composable(Screen.Diagnostics.route) {
-                        DiagnosticsScreen(diagnostics = deviceDiagnostics)
+                        DiagnosticsScreen(
+                            diagnostics = deviceDiagnostics,
+                            connectionHealthReader = connectionHealthReader
+                        )
                     }
                     composable(Screen.Logs.route) {
                         LogsScreen(appLogger = appLogger)
@@ -191,7 +200,10 @@ fun MainAppContent(
                         HomeScreen()
                     }
                     composable(Screen.Diagnostics.route) {
-                        DiagnosticsScreen(diagnostics = deviceDiagnostics)
+                        DiagnosticsScreen(
+                            diagnostics = deviceDiagnostics,
+                            connectionHealthReader = connectionHealthReader
+                        )
                     }
                     composable(Screen.Logs.route) {
                         LogsScreen(appLogger = appLogger)
