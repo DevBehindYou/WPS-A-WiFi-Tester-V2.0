@@ -120,7 +120,7 @@ class ConnectionHealthUiTest {
     }
 
     @Test
-    fun panelAndFrozenPrivatePreviewAgreeOnUnverifiedRedactedBinding() {
+    fun panelAndFrozenPrivatePreviewAgreeOnRedactedDefaultWifiDualStackObservations() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val labels = buildConnectionHealthLabels(context::getString)
         val copied = mutableListOf<String>()
@@ -129,8 +129,8 @@ class ConnectionHealthUiTest {
             sampleSnapshot(
                 route = DefaultRouteContext.WIFI,
                 association = WifiAssociationStatus.ASSOCIATED,
-                localAddress = LocalAddressStatus.NOT_INSPECTED_BINDING_UNVERIFIED,
-                validation = InternetValidationStatus.NOT_INSPECTED_BINDING_UNVERIFIED,
+                localAddress = LocalAddressStatus.IPV4_AND_IPV6,
+                validation = InternetValidationStatus.VALIDATED,
                 binding = NetworkBindingStatus.NETWORK_SCOPED_REDACTED,
                 verified = false
             )
@@ -174,19 +174,34 @@ class ConnectionHealthUiTest {
             }
         }
 
+        val addrDefaultLabel = context.getString(R.string.health_label_local_addresses_default_wifi)
+        val valDefaultLabel = context.getString(R.string.health_label_internet_validation_default_wifi)
+        val dualStack = context.getString(R.string.health_addr_dual_stack)
+        val validated = context.getString(R.string.health_val_validated)
         val expectedBindingNote = context.getString(R.string.health_binding_transport_redacted)
-        val expectedUnverified = context.getString(R.string.health_status_not_inspected_binding)
+
+        ui.onNodeWithText(addrDefaultLabel, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText(dualStack, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText(valDefaultLabel, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText(validated, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
         ui.onNodeWithText(expectedBindingNote).performScrollTo().assertIsDisplayed()
+
         ui.onNodeWithText(context.getString(R.string.action_preview_review)).performScrollTo().performClick()
 
         val expectedFrozen = preview!!
+        assertTrue(expectedFrozen.contains("$addrDefaultLabel: $dualStack"))
+        assertTrue(expectedFrozen.contains("$valDefaultLabel: $validated"))
         assertTrue(expectedFrozen.contains(expectedBindingNote))
-        assertTrue(expectedFrozen.contains(expectedUnverified))
         assertTrue(expectedFrozen.contains("${context.getString(R.string.health_label_single_network)}: ${context.getString(R.string.health_value_no)}"))
 
         // Mutating live state underneath must not change copied frozen preview.
         ui.runOnIdle {
-            snapshot = sampleSnapshot(binding = NetworkBindingStatus.VERIFIED_NETWORK_SCOPED, verified = true)
+            snapshot = sampleSnapshot(
+                localAddress = LocalAddressStatus.UNAVAILABLE,
+                validation = InternetValidationStatus.CAPTIVE_PORTAL,
+                binding = NetworkBindingStatus.VERIFIED_NETWORK_SCOPED,
+                verified = true
+            )
         }
         ui.onNodeWithText(context.getString(R.string.action_copy)).performClick()
         assertEquals(listOf(expectedFrozen), copied)
@@ -304,10 +319,43 @@ class ConnectionHealthUiTest {
             assertTrue(cellularText.contains(localized.getString(R.string.review_preview_section_user_confirmed)))
             assertTrue(localized.getString(R.string.health_checked_at_format, "09:15:00").contains("09:15:00"))
 
+            // Redacted default Wi-Fi uses localized default-Wi-Fi labels + dual-stack + validated + explanation.
+            val redactedDefaultWifi = formatConnectionHealthReview(
+                input = ConnectionHealthReviewInput(
+                    snapshot = sampleSnapshot(
+                        route = DefaultRouteContext.WIFI,
+                        localAddress = LocalAddressStatus.IPV4_AND_IPV6,
+                        validation = InternetValidationStatus.VALIDATED,
+                        binding = NetworkBindingStatus.NETWORK_SCOPED_REDACTED,
+                        verified = false
+                    ),
+                    confirmedItems = emptySet(),
+                    androidApiLevel = 34
+                ),
+                labels = labels,
+                timeFormatter = { "09:15:00" }
+            )
+            assertTrue(
+                redactedDefaultWifi.contains(
+                    "${localized.getString(R.string.health_label_local_addresses_default_wifi)}: ${localized.getString(R.string.health_addr_dual_stack)}"
+                )
+            )
+            assertTrue(
+                redactedDefaultWifi.contains(
+                    "${localized.getString(R.string.health_label_internet_validation_default_wifi)}: ${localized.getString(R.string.health_val_validated)}"
+                )
+            )
+            assertTrue(redactedDefaultWifi.contains(localized.getString(R.string.health_binding_transport_redacted)))
+            assertTrue(
+                redactedDefaultWifi.contains(
+                    "${localized.getString(R.string.health_label_single_network)}: ${localized.getString(R.string.health_value_no)}"
+                )
+            )
+
             listOf(
                 NetworkBindingStatus.LEGACY_FALLBACK_UNAVAILABLE to R.string.health_binding_legacy_unavailable,
                 NetworkBindingStatus.NETWORK_SCOPED_MISSING to R.string.health_binding_transport_missing,
-                NetworkBindingStatus.NETWORK_SCOPED_REDACTED to R.string.health_binding_transport_redacted,
+                NetworkBindingStatus.NETWORK_SCOPED_UNVERIFIED to R.string.health_binding_transport_unverified,
                 NetworkBindingStatus.MISMATCHED_EVIDENCE to R.string.health_binding_mismatched
             ).forEach { (binding, resId) ->
                 val text = formatConnectionHealthReview(
@@ -343,8 +391,8 @@ class ConnectionHealthUiTest {
                 ConnectionHealthCard(
                     snapshot = sampleSnapshot(
                         route = DefaultRouteContext.WIFI,
-                        localAddress = LocalAddressStatus.NOT_INSPECTED_BINDING_UNVERIFIED,
-                        validation = InternetValidationStatus.NOT_INSPECTED_BINDING_UNVERIFIED,
+                        localAddress = LocalAddressStatus.IPV4_AND_IPV6,
+                        validation = InternetValidationStatus.VALIDATED,
                         binding = NetworkBindingStatus.NETWORK_SCOPED_REDACTED,
                         verified = false
                     ),
@@ -363,6 +411,10 @@ class ConnectionHealthUiTest {
         val labels = listOf(
             context.getString(R.string.health_heading),
             context.getString(R.string.action_check_connection_health),
+            context.getString(R.string.health_label_local_addresses_default_wifi),
+            context.getString(R.string.health_addr_dual_stack),
+            context.getString(R.string.health_label_internet_validation_default_wifi),
+            context.getString(R.string.health_val_validated),
             context.getString(R.string.health_binding_transport_redacted),
             context.getString(R.string.review_heading),
             context.getString(R.string.review_item_wps_disabled),
@@ -370,7 +422,7 @@ class ConnectionHealthUiTest {
             context.getString(R.string.action_reset_review)
         )
         labels.forEach { label ->
-            ui.onNodeWithText(label).performScrollTo().assertIsDisplayed()
+            ui.onNodeWithText(label, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
             val textNode = ui.onNodeWithText(label, useUnmergedTree = true)
             val layouts = mutableListOf<TextLayoutResult>()
             val got = textNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]

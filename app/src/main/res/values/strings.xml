@@ -235,7 +235,9 @@
     <string name="health_label_default_route">Default route</string>
     <string name="health_label_association">Wi-Fi association</string>
     <string name="health_label_local_addresses">Local addresses</string>
+    <string name="health_label_local_addresses_default_wifi">Local addresses (default Wi-Fi)</string>
     <string name="health_label_internet_validation">Internet validation</string>
+    <string name="health_label_internet_validation_default_wifi">Internet validation (default Wi-Fi)</string>
     <string name="health_label_single_network">Single Wi-Fi network verified</string>
     <string name="health_label_android_api">Android API</string>
     <string name="health_value_yes">Yes</string>
@@ -244,7 +246,8 @@
     <string name="health_single_network_not_verified">Not bound to a single default Wi-Fi network, so cellular or VPN validation is not attributed to Wi-Fi.</string>
     <string name="health_binding_legacy_unavailable">This Android version lacks network-scoped WifiInfo in NetworkCapabilities, so legacy WifiManager cannot prove all three observations share one Wi-Fi network.</string>
     <string name="health_binding_transport_missing">NetworkCapabilities did not include Wi-Fi transport info, so legacy WifiManager cannot prove all three observations share one Wi-Fi network.</string>
-    <string name="health_binding_transport_redacted">Android redacted Wi-Fi transport info on the synchronous network query, so association, addresses, and validation could not be verified as the same Wi-Fi network.</string>
+    <string name="health_binding_transport_redacted">Android redacted the network-scoped BSSID on this synchronous query, so access point identity remains unconfirmed. Address and validation readings reflect the stable default Wi-Fi network only.</string>
+    <string name="health_binding_transport_unverified">Android did not provide a valid network handle or network-scoped BSSID, so all three observations could not be tied to one verified Wi-Fi network.</string>
     <string name="health_binding_mismatched">Network-scoped Wi-Fi info and WifiManager disagreed, so all three observations could not be tied to one verified Wi-Fi network.</string>
     <string name="health_route_wifi">Wi-Fi</string>
     <string name="health_route_cellular">Cellular</string>

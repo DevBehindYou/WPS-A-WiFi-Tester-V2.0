@@ -235,7 +235,9 @@
     <string name="health_label_default_route">Rete predefinita</string>
     <string name="health_label_association">Associazione Wi-Fi</string>
     <string name="health_label_local_addresses">Indirizzi locali</string>
+    <string name="health_label_local_addresses_default_wifi">Indirizzi locali (Wi-Fi predefinita)</string>
     <string name="health_label_internet_validation">Convalida Internet</string>
+    <string name="health_label_internet_validation_default_wifi">Convalida Internet (Wi-Fi predefinita)</string>
     <string name="health_label_single_network">Singola rete Wi-Fi verificata</string>
     <string name="health_label_android_api">API Android</string>
     <string name="health_value_yes">Sì</string>
@@ -244,7 +246,8 @@
     <string name="health_single_network_not_verified">Non associata a una singola rete Wi-Fi predefinita; la convalida cellulare o VPN non viene attribuita al Wi-Fi.</string>
     <string name="health_binding_legacy_unavailable">Questa versione di Android non espone WifiInfo per rete in NetworkCapabilities, quindi WifiManager legacy non può dimostrare che si tratti della stessa rete Wi-Fi.</string>
     <string name="health_binding_transport_missing">NetworkCapabilities non ha incluso informazioni Wi-Fi, quindi WifiManager legacy non può dimostrare che si tratti della stessa rete Wi-Fi.</string>
-    <string name="health_binding_transport_redacted">Android ha oscurato le informazioni Wi-Fi nella richiesta sincrona di rete, quindi non è stato possibile verificare la stessa rete Wi-Fi.</string>
+    <string name="health_binding_transport_redacted">Android ha oscurato il BSSID della rete in questa richiesta sincrona, quindi l’identità del punto di accesso non è confermata. Indirizzi e convalida si riferiscono solo alla rete Wi-Fi predefinita stabile.</string>
+    <string name="health_binding_transport_unverified">Android non ha fornito un handle di rete o un BSSID valido, quindi non è possibile collegare tutte le osservazioni a una singola rete Wi-Fi verificata.</string>
     <string name="health_binding_mismatched">Le informazioni Wi-Fi per rete e WifiManager non coincidono, quindi non è possibile collegare tutte le osservazioni a una singola rete Wi-Fi verificata.</string>
     <string name="health_route_wifi">Wi-Fi</string>
     <string name="health_route_cellular">Rete cellulare</string>

@@ -88,7 +88,8 @@ class ConnectionHealthReader @Inject constructor(
             val wifiEnabledAfter = wifi.isWifiEnabled
             val permittedAfter = hasFineLocationPermission()
             val networkAfter = cm.activeNetwork
-            val capsAfter = if (wifiEnabledAfter && permittedAfter && isPureWifiDefault) {
+            val recheckCaps = wifiEnabledAfter && permittedAfter && isPureWifiDefault
+            val capsAfter = if (recheckCaps) {
                 networkAfter?.let { cm.getNetworkCapabilities(it) }
             } else {
                 null
@@ -121,6 +122,37 @@ class ConnectionHealthReader @Inject constructor(
                     wifiEnabledAfter = wifiEnabledAfter,
                     hasFineLocationPermissionAfter = permittedAfter,
                     activeNetworkIdAfter = networkAfter?.networkHandle?.toString(),
+                    hasCapabilitiesAfter = if (recheckCaps) capsAfter != null else capsBefore != null,
+                    transportWifiAfter = if (recheckCaps) {
+                        capsAfter?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+                    } else {
+                        transportWifi
+                    },
+                    transportCellularAfter = if (recheckCaps) {
+                        capsAfter?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+                    } else {
+                        transportCellular
+                    },
+                    transportVpnAfter = if (recheckCaps) {
+                        capsAfter?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+                    } else {
+                        transportVpn
+                    },
+                    hasInternetCapabilityAfter = if (recheckCaps) {
+                        capsAfter?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+                    } else {
+                        hasInternet
+                    },
+                    hasValidatedCapabilityAfter = if (recheckCaps) {
+                        capsAfter?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+                    } else {
+                        hasValidated
+                    },
+                    hasCaptivePortalCapabilityAfter = if (recheckCaps) {
+                        capsAfter?.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL) == true
+                    } else {
+                        hasCaptivePortal
+                    },
                     hasTransportWifiInfoAfter = transportInfoAfter != null,
                     transportSupplicantPhaseAfter = mapSupplicantPhase(transportInfoAfter?.supplicantState),
                     transportBssidAfter = transportInfoAfter?.bssid,

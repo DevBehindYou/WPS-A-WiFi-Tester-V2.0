@@ -235,7 +235,9 @@
     <string name="health_label_default_route">Ruta predeterminada</string>
     <string name="health_label_association">Asociación Wi-Fi</string>
     <string name="health_label_local_addresses">Direcciones locales</string>
+    <string name="health_label_local_addresses_default_wifi">Direcciones locales (Wi-Fi predeterminada)</string>
     <string name="health_label_internet_validation">Validación de Internet</string>
+    <string name="health_label_internet_validation_default_wifi">Validación de Internet (Wi-Fi predeterminada)</string>
     <string name="health_label_single_network">Red Wi-Fi única verificada</string>
     <string name="health_label_android_api">API de Android</string>
     <string name="health_value_yes">Sí</string>
@@ -244,7 +246,8 @@
     <string name="health_single_network_not_verified">No vinculada a una única red Wi-Fi predeterminada; la validación móvil o VPN no se atribuye a Wi-Fi.</string>
     <string name="health_binding_legacy_unavailable">Esta versión de Android no ofrece WifiInfo por red en NetworkCapabilities, así que WifiManager heredado no puede confirmar una única red Wi-Fi.</string>
     <string name="health_binding_transport_missing">NetworkCapabilities no incluyó información Wi-Fi, así que WifiManager heredado no puede confirmar una única red Wi-Fi.</string>
-    <string name="health_binding_transport_redacted">Android redactó la información Wi-Fi en la consulta síncrona de red, por lo que no se verificó que las tres observaciones pertenezcan a la misma red Wi-Fi.</string>
+    <string name="health_binding_transport_redacted">Android redactó el BSSID de la red en esta consulta síncrona, por lo que la identidad del punto de acceso no está confirmada. Las lecturas de dirección y validación reflejan solo la red Wi-Fi predeterminada estable.</string>
+    <string name="health_binding_transport_unverified">Android no proporcionó un identificador de red ni un BSSID válido, por lo que las tres observaciones no pudieron vincularse a una única red Wi-Fi verificada.</string>
     <string name="health_binding_mismatched">La información Wi-Fi por red y WifiManager no coincidieron, por lo que no se pudo vincular todo a una única red Wi-Fi verificada.</string>
     <string name="health_route_wifi">Wi-Fi</string>
     <string name="health_route_cellular">Datos móviles</string>

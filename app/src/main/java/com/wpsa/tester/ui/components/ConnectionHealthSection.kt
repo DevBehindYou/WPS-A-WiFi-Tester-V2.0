@@ -38,6 +38,7 @@ import com.wpsa.tester.wifi.LocalAddressStatus
 import com.wpsa.tester.wifi.NetworkBindingStatus
 import com.wpsa.tester.wifi.RouterReviewItem
 import com.wpsa.tester.wifi.WifiAssociationStatus
+import com.wpsa.tester.wifi.usesDefaultWifiScopeLabel
 import java.text.DateFormat
 import java.util.Date
 
@@ -63,7 +64,9 @@ internal fun buildConnectionHealthLabels(
     labelDefaultRoute = getString(R.string.health_label_default_route),
     labelWifiAssociation = getString(R.string.health_label_association),
     labelLocalAddresses = getString(R.string.health_label_local_addresses),
+    labelLocalAddressesDefaultWifi = getString(R.string.health_label_local_addresses_default_wifi),
     labelInternetValidation = getString(R.string.health_label_internet_validation),
+    labelInternetValidationDefaultWifi = getString(R.string.health_label_internet_validation_default_wifi),
     labelSingleNetwork = getString(R.string.health_label_single_network),
     labelAndroidApi = getString(R.string.health_label_android_api),
     valueYes = getString(R.string.health_value_yes),
@@ -147,6 +150,7 @@ internal fun buildConnectionHealthLabels(
                 NetworkBindingStatus.LEGACY_FALLBACK_UNAVAILABLE -> R.string.health_binding_legacy_unavailable
                 NetworkBindingStatus.NETWORK_SCOPED_MISSING -> R.string.health_binding_transport_missing
                 NetworkBindingStatus.NETWORK_SCOPED_REDACTED -> R.string.health_binding_transport_redacted
+                NetworkBindingStatus.NETWORK_SCOPED_UNVERIFIED -> R.string.health_binding_transport_unverified
                 NetworkBindingStatus.MISMATCHED_EVIDENCE -> R.string.health_binding_mismatched
                 NetworkBindingStatus.NOT_APPLICABLE -> R.string.health_single_network_not_verified
             }
@@ -236,13 +240,14 @@ internal fun ConnectionHealthCard(
                         value = labels.associationLabel(snapshot.wifiAssociation),
                         stackVertically = stackRows
                     )
+                    val defaultWifiScope = usesDefaultWifiScopeLabel(snapshot)
                     HealthObservationRow(
-                        label = labels.labelLocalAddresses,
+                        label = if (defaultWifiScope) labels.labelLocalAddressesDefaultWifi else labels.labelLocalAddresses,
                         value = labels.localAddressLabel(snapshot.localAddress),
                         stackVertically = stackRows
                     )
                     HealthObservationRow(
-                        label = labels.labelInternetValidation,
+                        label = if (defaultWifiScope) labels.labelInternetValidationDefaultWifi else labels.labelInternetValidation,
                         value = labels.validationLabel(snapshot.internetValidation),
                         stackVertically = stackRows
                     )

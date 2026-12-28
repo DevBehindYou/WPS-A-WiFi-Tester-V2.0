@@ -33,6 +33,13 @@ class ConnectionHealthTest {
         wifiEnabledAfter: Boolean = wifiEnabled,
         hasFineLocationPermissionAfter: Boolean = hasFineLocationPermission,
         activeNetworkIdAfter: String? = activeNetworkIdBefore,
+        hasCapabilitiesAfter: Boolean = hasCapabilities,
+        transportWifiAfter: Boolean = transportWifi,
+        transportCellularAfter: Boolean = transportCellular,
+        transportVpnAfter: Boolean = transportVpn,
+        hasInternetCapabilityAfter: Boolean = hasInternetCapability,
+        hasValidatedCapabilityAfter: Boolean = hasValidatedCapability,
+        hasCaptivePortalCapabilityAfter: Boolean = hasCaptivePortalCapability,
         hasTransportWifiInfoAfter: Boolean = hasTransportWifiInfoBefore,
         transportSupplicantPhaseAfter: ConnectionSupplicantPhase = transportSupplicantPhaseBefore,
         transportBssidAfter: String? = transportBssidBefore,
@@ -63,6 +70,13 @@ class ConnectionHealthTest {
         wifiEnabledAfter = wifiEnabledAfter,
         hasFineLocationPermissionAfter = hasFineLocationPermissionAfter,
         activeNetworkIdAfter = activeNetworkIdAfter,
+        hasCapabilitiesAfter = hasCapabilitiesAfter,
+        transportWifiAfter = transportWifiAfter,
+        transportCellularAfter = transportCellularAfter,
+        transportVpnAfter = transportVpnAfter,
+        hasInternetCapabilityAfter = hasInternetCapabilityAfter,
+        hasValidatedCapabilityAfter = hasValidatedCapabilityAfter,
+        hasCaptivePortalCapabilityAfter = hasCaptivePortalCapabilityAfter,
         hasTransportWifiInfoAfter = hasTransportWifiInfoAfter,
         transportSupplicantPhaseAfter = transportSupplicantPhaseAfter,
         transportBssidAfter = transportBssidAfter,
@@ -171,8 +185,128 @@ class ConnectionHealthTest {
     }
 
     @Test
-    fun handlesNetworkScopedBindingMismatchMissingRedactedLegacyFallbackAndVerifiedMatch() {
-        // Stable mismatched BSSIDs (e.g., concurrent Wi-Fi connections).
+    fun redactedDefaultWifiPreservesDualStackMissingLinksAndCaptivePortalWhileRejectingRouteChanges() {
+        val dualStack = AddressSummary(hasUsableIpv4 = true, hasUsableIpv6 = true, sawAnyAddress = true)
+
+        // Typical Android 12-14 synchronous query: transport BSSID redacted, stable pure Wi-Fi handle & dual-stack.
+        val redactedDualStack = evaluate(
+            baseInput(
+                transportBssidBefore = "02:00:00:00:00:00",
+                transportBssidAfter = "02:00:00:00:00:00",
+                addressSummary = dualStack
+            )
+        )
+        assertFalse(redactedDualStack.singleNetworkVerified)
+        assertTrue(usesDefaultWifiScopeLabel(redactedDualStack))
+        assertEquals(NetworkBindingStatus.NETWORK_SCOPED_REDACTED, redactedDualStack.bindingStatus)
+        assertEquals(DefaultRouteContext.WIFI, redactedDualStack.defaultRoute)
+        assertEquals(WifiAssociationStatus.ASSOCIATED, redactedDualStack.wifiAssociation)
+        assertEquals(LocalAddressStatus.IPV4_AND_IPV6, redactedDualStack.localAddress)
+        assertEquals(InternetValidationStatus.VALIDATED, redactedDualStack.internetValidation)
+
+        // Missing/omitted transport BSSID with stable handle behaves the same way.
+        val omittedBssid = evaluate(
+            baseInput(
+                transportBssidBefore = null,
+                transportBssidAfter = null,
+                addressSummary = dualStack
+            )
+        )
+        assertFalse(omittedBssid.singleNetworkVerified)
+        assertEquals(NetworkBindingStatus.NETWORK_SCOPED_REDACTED, omittedBssid.bindingStatus)
+        assertEquals(LocalAddressStatus.IPV4_AND_IPV6, omittedBssid.localAddress)
+        assertEquals(InternetValidationStatus.VALIDATED, omittedBssid.internetValidation)
+
+        // Missing link properties keeps validation independent and reports addresses UNAVAILABLE.
+        val missingLinks = evaluate(
+            baseInput(
+                transportBssidBefore = "02:00:00:00:00:00",
+                transportBssidAfter = "02:00:00:00:00:00",
+                hasLinkProperties = false,
+                addressSummary = null
+            )
+        )
+        assertFalse(missingLinks.singleNetworkVerified)
+        assertEquals(NetworkBindingStatus.NETWORK_SCOPED_REDACTED, missingLinks.bindingStatus)
+        assertEquals(LocalAddressStatus.UNAVAILABLE, missingLinks.localAddress)
+        assertEquals(InternetValidationStatus.VALIDATED, missingLinks.internetValidation)
+
+        // Captive portal on redacted default Wi-Fi is surfaced honestly.
+        val captivePortal = evaluate(
+            baseInput(
+                transportBssidBefore = "02:00:00:00:00:00",
+                transportBssidAfter = "02:00:00:00:00:00",
+                addressSummary = dualStack,
+                hasInternetCapability = true,
+                hasValidatedCapability = false,
+                hasCaptivePortalCapability = true
+            )
+        )
+        assertFalse(captivePortal.singleNetworkVerified)
+        assertEquals(NetworkBindingStatus.NETWORK_SCOPED_REDACTED, captivePortal.bindingStatus)
+        assertEquals(LocalAddressStatus.IPV4_AND_IPV6, captivePortal.localAddress)
+        assertEquals(InternetValidationStatus.CAPTIVE_PORTAL, captivePortal.internetValidation)
+
+        // Contradictory flags remain CONTRADICTORY_EVIDENCE even under redaction.
+        val contradictoryFlags = evaluate(
+            baseInput(
+                transportBssidBefore = "02:00:00:00:00:00",
+                transportBssidAfter = "02:00:00:00:00:00",
+                addressSummary = dualStack,
+                hasInternetCapability = true,
+                hasValidatedCapability = true,
+                hasCaptivePortalCapability = true
+            )
+        )
+        assertFalse(contradictoryFlags.singleNetworkVerified)
+        assertEquals(InternetValidationStatus.CONTRADICTORY_EVIDENCE, contradictoryFlags.internetValidation)
+
+        // Route change mid-read (handle swap, cellular switch, VPN attached, caps dropped, validation flipped).
+        listOf(
+            baseInput(transportBssidBefore = "02:00:00:00:00:00", activeNetworkIdAfter = "net-200"),
+            baseInput(transportBssidBefore = "02:00:00:00:00:00", transportWifiAfter = false, transportCellularAfter = true),
+            baseInput(transportBssidBefore = "02:00:00:00:00:00", transportVpnAfter = true),
+            baseInput(transportBssidBefore = "02:00:00:00:00:00", hasCapabilitiesAfter = false),
+            baseInput(transportBssidBefore = "02:00:00:00:00:00", hasValidatedCapabilityAfter = false)
+        ).forEach { changed ->
+            val snap = evaluate(changed)
+            assertFalse(snap.singleNetworkVerified)
+            assertFalse(usesDefaultWifiScopeLabel(snap))
+            assertEquals(NetworkBindingStatus.NOT_APPLICABLE, snap.bindingStatus)
+            assertEquals(WifiAssociationStatus.NETWORK_CHANGED_MID_READ, snap.wifiAssociation)
+            assertEquals(LocalAddressStatus.NETWORK_CHANGED_MID_READ, snap.localAddress)
+            assertEquals(InternetValidationStatus.NETWORK_CHANGED_MID_READ, snap.internetValidation)
+        }
+
+        // Missing network handle or malformed non-redacted BSSID stays uninspected.
+        val missingHandle = evaluate(
+            baseInput(
+                activeNetworkIdBefore = null,
+                activeNetworkIdAfter = null,
+                transportBssidBefore = "02:00:00:00:00:00",
+                transportBssidAfter = "02:00:00:00:00:00"
+            )
+        )
+        assertFalse(missingHandle.singleNetworkVerified)
+        assertFalse(usesDefaultWifiScopeLabel(missingHandle))
+        assertEquals(NetworkBindingStatus.NETWORK_SCOPED_UNVERIFIED, missingHandle.bindingStatus)
+        assertEquals(LocalAddressStatus.NOT_INSPECTED_BINDING_UNVERIFIED, missingHandle.localAddress)
+        assertEquals(InternetValidationStatus.NOT_INSPECTED_BINDING_UNVERIFIED, missingHandle.internetValidation)
+
+        val malformedBssid = evaluate(
+            baseInput(
+                transportBssidBefore = "not-a-mac",
+                transportBssidAfter = "not-a-mac"
+            )
+        )
+        assertFalse(malformedBssid.singleNetworkVerified)
+        assertEquals(NetworkBindingStatus.NETWORK_SCOPED_UNVERIFIED, malformedBssid.bindingStatus)
+        assertEquals(LocalAddressStatus.NOT_INSPECTED_BINDING_UNVERIFIED, malformedBssid.localAddress)
+        assertEquals(InternetValidationStatus.NOT_INSPECTED_BINDING_UNVERIFIED, malformedBssid.internetValidation)
+    }
+
+    @Test
+    fun handlesNetworkScopedBindingMismatchMissingLegacyFallbackAndVerifiedMatch() {
         val mismatchedBssid = evaluate(
             baseInput(
                 transportBssidBefore = "AA:BB:CC:DD:EE:01",
@@ -187,7 +321,6 @@ class ConnectionHealthTest {
         assertEquals(LocalAddressStatus.NOT_INSPECTED_BINDING_UNVERIFIED, mismatchedBssid.localAddress)
         assertEquals(InternetValidationStatus.NOT_INSPECTED_BINDING_UNVERIFIED, mismatchedBssid.internetValidation)
 
-        // Stable mismatched supplicant phases.
         val mismatchedPhase = evaluate(
             baseInput(
                 transportSupplicantPhaseBefore = ConnectionSupplicantPhase.COMPLETED,
@@ -199,7 +332,6 @@ class ConnectionHealthTest {
         assertFalse(mismatchedPhase.singleNetworkVerified)
         assertEquals(NetworkBindingStatus.MISMATCHED_EVIDENCE, mismatchedPhase.bindingStatus)
 
-        // Missing network-scoped transportInfo on API 34 with valid legacy fallback.
         val missingTransportInfo = evaluate(
             baseInput(hasTransportWifiInfoBefore = false, hasTransportWifiInfoAfter = false)
         )
@@ -209,20 +341,6 @@ class ConnectionHealthTest {
         assertEquals(LocalAddressStatus.NOT_INSPECTED_BINDING_UNVERIFIED, missingTransportInfo.localAddress)
         assertEquals(InternetValidationStatus.NOT_INSPECTED_BINDING_UNVERIFIED, missingTransportInfo.internetValidation)
 
-        // Redacted network-scoped transportInfo BSSID on API 34 with valid legacy fallback.
-        val redactedTransportInfo = evaluate(
-            baseInput(
-                transportBssidBefore = "02:00:00:00:00:00",
-                transportBssidAfter = "02:00:00:00:00:00"
-            )
-        )
-        assertFalse(redactedTransportInfo.singleNetworkVerified)
-        assertEquals(NetworkBindingStatus.NETWORK_SCOPED_REDACTED, redactedTransportInfo.bindingStatus)
-        assertEquals(WifiAssociationStatus.ASSOCIATED, redactedTransportInfo.wifiAssociation)
-        assertEquals(LocalAddressStatus.NOT_INSPECTED_BINDING_UNVERIFIED, redactedTransportInfo.localAddress)
-        assertEquals(InternetValidationStatus.NOT_INSPECTED_BINDING_UNVERIFIED, redactedTransportInfo.internetValidation)
-
-        // Legacy fallback on API 28 where NetworkCapabilities.getTransportInfo() does not exist.
         val legacyApi28 = evaluate(
             baseInput(
                 sdkInt = 28,
@@ -236,7 +354,16 @@ class ConnectionHealthTest {
         assertEquals(LocalAddressStatus.NOT_INSPECTED_BINDING_UNVERIFIED, legacyApi28.localAddress)
         assertEquals(InternetValidationStatus.NOT_INSPECTED_BINDING_UNVERIFIED, legacyApi28.internetValidation)
 
-        // Verified match via transportInfo alone (legacy absent).
+        val missingHandleVerifiedBssid = evaluate(
+            baseInput(
+                activeNetworkIdBefore = null,
+                activeNetworkIdAfter = null
+            )
+        )
+        assertFalse(missingHandleVerifiedBssid.singleNetworkVerified)
+        assertEquals(NetworkBindingStatus.NETWORK_SCOPED_UNVERIFIED, missingHandleVerifiedBssid.bindingStatus)
+        assertEquals(LocalAddressStatus.NOT_INSPECTED_BINDING_UNVERIFIED, missingHandleVerifiedBssid.localAddress)
+
         val verifiedTransportOnly = evaluate(
             baseInput(
                 hasLegacyWifiInfoBefore = false,
@@ -246,6 +373,7 @@ class ConnectionHealthTest {
             )
         )
         assertTrue(verifiedTransportOnly.singleNetworkVerified)
+        assertFalse(usesDefaultWifiScopeLabel(verifiedTransportOnly))
         assertEquals(NetworkBindingStatus.VERIFIED_NETWORK_SCOPED, verifiedTransportOnly.bindingStatus)
         assertEquals(WifiAssociationStatus.ASSOCIATED, verifiedTransportOnly.wifiAssociation)
         assertEquals(LocalAddressStatus.IPV4_ONLY, verifiedTransportOnly.localAddress)
@@ -452,14 +580,15 @@ class ConnectionHealthTest {
                 transportBssidBefore = "02:00:00:00:00:00",
                 transportBssidAfter = "02:00:00:00:00:00",
                 legacyBssidBefore = "02:00:00:00:00:00",
-                legacyBssidAfter = "02:00:00:00:00:00"
+                legacyBssidAfter = "02:00:00:00:00:00",
+                addressSummary = AddressSummary(hasUsableIpv4 = true, hasUsableIpv6 = true, sawAnyAddress = true)
             )
         )
         assertFalse(redactedBoth.singleNetworkVerified)
         assertEquals(NetworkBindingStatus.NETWORK_SCOPED_REDACTED, redactedBoth.bindingStatus)
         assertEquals(WifiAssociationStatus.REDACTED_OR_UNAVAILABLE, redactedBoth.wifiAssociation)
-        assertEquals(LocalAddressStatus.NOT_INSPECTED_BINDING_UNVERIFIED, redactedBoth.localAddress)
-        assertEquals(InternetValidationStatus.NOT_INSPECTED_BINDING_UNVERIFIED, redactedBoth.internetValidation)
+        assertEquals(LocalAddressStatus.IPV4_AND_IPV6, redactedBoth.localAddress)
+        assertEquals(InternetValidationStatus.VALIDATED, redactedBoth.internetValidation)
 
         val missingCaps = evaluate(baseInput(hasCapabilities = false))
         assertFalse(missingCaps.singleNetworkVerified)
@@ -564,7 +693,7 @@ class ConnectionHealthTest {
     }
 
     @Test
-    fun reviewPreviewMatchesPanelBindingExplanationsAndHasNoStringAllowlistFields() {
+    fun reviewPreviewMatchesPanelDefaultWifiLabelsAndHasNoStringAllowlistFields() {
         val inputStringFields = ConnectionHealthReviewInput::class.java.declaredFields.filter {
             it.type == String::class.java
         }
@@ -612,24 +741,34 @@ class ConnectionHealthTest {
         assertFalse(formatted.contains("192.168."))
         assertFalse(formatted.contains("2001:db8"))
 
-        val redacted = evaluate(
+        val redactedDual = evaluate(
             baseInput(
                 transportBssidBefore = "02:00:00:00:00:00",
-                transportBssidAfter = "02:00:00:00:00:00"
+                transportBssidAfter = "02:00:00:00:00:00",
+                legacyBssidBefore = "DE:AD:BE:EF:12:34",
+                legacyBssidAfter = "DE:AD:BE:EF:12:34",
+                activeNetworkIdBefore = "secret-handle-999",
+                activeNetworkIdAfter = "secret-handle-999",
+                addressSummary = AddressSummary(hasUsableIpv4 = true, hasUsableIpv6 = true, sawAnyAddress = true)
             )
         )
         val redactedPreview = formatConnectionHealthReview(
             input = ConnectionHealthReviewInput(
-                snapshot = redacted,
+                snapshot = redactedDual,
                 confirmedItems = emptySet(),
                 androidApiLevel = 34
             ),
             labels = defaultLabels,
             timeFormatter = { "12:34:56" }
         )
+        assertTrue(redactedPreview.contains("Local addresses (default Wi-Fi): IPv4 and IPv6"))
+        assertTrue(redactedPreview.contains("Internet validation (default Wi-Fi): Validated by Android"))
         assertTrue(redactedPreview.contains("Single Wi-Fi network verified: No"))
-        assertTrue(redactedPreview.contains("Not inspected (same Wi-Fi network not verified)"))
         assertTrue(redactedPreview.contains(defaultLabels.bindingExplanation(NetworkBindingStatus.NETWORK_SCOPED_REDACTED)))
+        assertFalse(redactedPreview.contains("DE:AD:BE:EF:12:34", ignoreCase = true))
+        assertFalse(redactedPreview.contains("secret-handle-999"))
+        assertFalse(redactedPreview.contains("192.168."))
+        assertFalse(redactedPreview.contains("2001:db8"))
 
         val uncheckedPreview = formatConnectionHealthReview(
             input = ConnectionHealthReviewInput(
