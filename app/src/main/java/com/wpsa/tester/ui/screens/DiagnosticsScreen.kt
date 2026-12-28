@@ -29,17 +29,48 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import com.wpsa.tester.diagnostics.DeviceDiagnostics
 import com.wpsa.tester.diagnostics.DeviceDiagnosticsData
+import com.wpsa.tester.ui.components.ConnectionHealthCard
+import com.wpsa.tester.ui.components.GuidedRouterReviewCard
+import com.wpsa.tester.ui.components.rememberConnectionHealthLabels
+import com.wpsa.tester.wifi.ConnectionHealthReader
+import com.wpsa.tester.wifi.ConnectionHealthReviewInput
+import com.wpsa.tester.wifi.ConnectionHealthSnapshot
+import com.wpsa.tester.wifi.RouterReviewItem
+import com.wpsa.tester.wifi.formatConnectionHealthReview
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DiagnosticsScreen(
-    diagnostics: DeviceDiagnostics
+    diagnostics: DeviceDiagnostics,
+    connectionHealthReader: ConnectionHealthReader? = null,
+    onCopyPreview: ((String) -> Unit)? = null
 ) {
     var preview by remember { mutableStateOf<String?>(null) }
-    preview?.let { ReportPreview(it) { preview = null } }
+    var previewIsConnectionReview by remember { mutableStateOf(false) }
+    preview?.let {
+        ReportPreview(
+            report = it,
+            onCopy = onCopyPreview,
+            onDismiss = {
+                preview = null
+                previewIsConnectionReview = false
+            }
+        )
+    }
     val coroutineScope = rememberCoroutineScope()
+    val reviewLabels = rememberConnectionHealthLabels()
     var data by remember { mutableStateOf<DeviceDiagnosticsData?>(null) }
     var isLoading by remember { mutableStateOf(true) }
+    var healthSnapshot by remember { mutableStateOf<ConnectionHealthSnapshot?>(null) }
+    var healthPermissionLost by remember { mutableStateOf(false) }
+    var confirmedReviewItems by remember { mutableStateOf(emptySet<RouterReviewItem>()) }
+
+    fun checkConnectionHealth() {
+        val reader = connectionHealthReader ?: return
+        val next = reader.observe()
+        healthSnapshot = next
+        healthPermissionLost = false
+    }
 
     fun loadDiagnostics() {
         coroutineScope.launch {
@@ -65,6 +96,20 @@ fun DiagnosticsScreen(
                 data = diagnostics.refreshSystemFlags(current)
             }
         }
+        connectionHealthReader?.let { reader ->
+            if (!reader.hasFineLocationPermission()) {
+                if (healthSnapshot != null) {
+                    healthSnapshot = null
+                    healthPermissionLost = true
+                    if (previewIsConnectionReview) {
+                        preview = null
+                        previewIsConnectionReview = false
+                    }
+                }
+            } else {
+                healthPermissionLost = false
+            }
+        }
         onPauseOrDispose { }
     }
 
@@ -76,6 +121,7 @@ fun DiagnosticsScreen(
                     IconButton(
                         onClick = {
                             data?.let {
+                                previewIsConnectionReview = false
                                 preview = it.toMarkdown()
                             }
                         },
@@ -113,6 +159,32 @@ fun DiagnosticsScreen(
             } else {
                 DiagnosticsDetailsContent(
                     state = state,
+                    showConnectionHealth = connectionHealthReader != null,
+                    healthSnapshot = healthSnapshot,
+                    healthPermissionLost = healthPermissionLost,
+                    onCheckConnectionHealth = ::checkConnectionHealth,
+                    confirmedReviewItems = confirmedReviewItems,
+                    onToggleReviewItem = { item, checked ->
+                        confirmedReviewItems = if (checked) {
+                            confirmedReviewItems + item
+                        } else {
+                            confirmedReviewItems - item
+                        }
+                    },
+                    onPreviewReview = {
+                        previewIsConnectionReview = true
+                        preview = formatConnectionHealthReview(
+                            input = ConnectionHealthReviewInput(
+                                snapshot = healthSnapshot,
+                                confirmedItems = confirmedReviewItems,
+                                androidApiLevel = state.apiLevel
+                            ),
+                            labels = reviewLabels
+                        )
+                    },
+                    onResetReview = {
+                        confirmedReviewItems = emptySet()
+                    },
                     modifier = Modifier
                         .padding(padding)
                         .fillMaxSize()
@@ -125,7 +197,15 @@ fun DiagnosticsScreen(
 @Composable
 internal fun DiagnosticsDetailsContent(
     state: DeviceDiagnosticsData,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showConnectionHealth: Boolean = false,
+    healthSnapshot: ConnectionHealthSnapshot? = null,
+    healthPermissionLost: Boolean = false,
+    onCheckConnectionHealth: () -> Unit = {},
+    confirmedReviewItems: Set<RouterReviewItem> = emptySet(),
+    onToggleReviewItem: (RouterReviewItem, Boolean) -> Unit = { _, _ -> },
+    onPreviewReview: () -> Unit = {},
+    onResetReview: () -> Unit = {}
 ) {
     val context = LocalContext.current
     Column(
@@ -192,6 +272,20 @@ internal fun DiagnosticsDetailsContent(
                     }
                 }
             }
+        }
+
+        if (showConnectionHealth) {
+            ConnectionHealthCard(
+                snapshot = healthSnapshot,
+                permissionLost = healthPermissionLost,
+                onCheckConnectionHealth = onCheckConnectionHealth
+            )
+            GuidedRouterReviewCard(
+                confirmedItems = confirmedReviewItems,
+                onToggleItem = onToggleReviewItem,
+                onPreviewReview = onPreviewReview,
+                onResetReview = onResetReview
+            )
         }
 
         ExpandableCard(
