@@ -1,3 +1,43 @@
+# WPS/A Tester v1.2.0 (Draft Release Candidate — Unreleased)
+
+**Status:** Release candidate in preparation from `master` at `7b35ea7` (PR #28 merged). Not yet signed with the production key, tagged, or published. `v1.1.0` remains the current official release.
+
+Planned release metadata: package `com.wpsa.tester`, version code `4`, Android 7.0 (API 24) or later. Debug candidate installs separately as `com.wpsa.tester.debug`. The application manifest requests no `INTERNET` permission.
+
+## What changed since v1.1.0
+
+- **Before-and-after scan comparison** (PR #24) — Save one in-memory baseline for a fresh, unambiguous access point inside **Access Point Details** and compare advertised security (order-independent), WPS advertisement, channel/frequency, channel width, and signal strength with a signed delta against a strictly newer fresh observation of the same normalized BSSID. Keeps missing/cached/duplicate/different-AP states explicit, provides a Networks banner when the saved AP disappears, and clears on permission loss.
+- **Channel overlap view** (PR #25) — Local, read-only spectrum overlap view from **Networks** covering 2.4, 5, and 6 GHz using nominal frequency intervals (primary frequency for 20 MHz, Android-reported centers for wider widths, split segments for 80+80 MHz, edge-touching distinct, invalid/missing metadata flagged unknown). Captures a frozen snapshot with observation age and cached status, localized in English, Spanish, and Italian, and explains that overlap alone cannot establish interference.
+- **Opt-in signal history** (PR #26) — Track up to 30 fresh, unique, valid RSSI readings in memory for one selected access point across **Access Point Details** reopenings, preserving missing-AP gaps and distinct **Stop/Resume** pauses (with a Resume wait for a strictly newer observation). Exposes **Stop** and **Clear** from **Networks** when the tracked AP disappears, clears on permission loss or target change, and excludes history from logs, exports, and private summaries.
+- **Multi-band comparison** (PR #27) — Read-only side-by-side comparison from **Networks** allowing explicit selection of two distinct access points on different known bands from a frozen scan snapshot. Reuses channel mapping and shared band/width rules, highlights differences only when both values are known, explains that matching names can belong to different hardware, exposes accessible `Role.RadioButton` selection state, and localizes English, Spanish, and Italian.
+- **Connection health & guided router review** (PR #28) — Timestamped, on-demand **Connection health** panel in **Diagnostics** showing default route, Wi-Fi association (`SupplicantState.COMPLETED`, rechecked after reading `LinkProperties`), usable IPv4/IPv6 local address availability, and Android internet validation separately. Prefers network-scoped `NetworkCapabilities.getTransportInfo()` (API 29+) and refuses to attribute cellular or VPN validation to Wi-Fi. When only the network-scoped BSSID is redacted on synchronous Android queries, surfaces address availability and Android validation labeled **(default Wi-Fi)** while keeping `singleNetworkVerified = false` and explaining that AP identity remains unconfirmed. Includes an in-memory **Guided router review** manual checklist and frozen typed-allowlist **Preview review** separating Android observations from user-confirmed changes.
+
+## Dataset provenance & licensing
+
+Unchanged from v1.1.0: Wireshark `manuf` automated dataset (`Last-Modified: Fri, 25 Dec 2026 10:40:05 GMT`, `GPL-2.0-or-later`), packaged as `assets/oui-prefixes.tsv` with `assets/oui-NOTICE.txt`, `assets/oui-metadata.json`, `assets/oui-GPL-2.0.txt`, and `assets/oui-GPL-3.0.txt`. Legacy `vendor.db` remains excluded.
+
+- `sourceCompressedSha256` (`wireshark-manuf-2026-12-25.gz`, `824,305` B): `ab04b8b50fcf82a37e91af334b23f9c1a7cf0149fcc8d94baa4999f55cfbcbd4`
+- `sourceSha256` (uncompressed `manuf`, `3,211,537` B): `3f2d71a844f907de289a2e6e268ea08058cb3044d178845e8adc7f4ac21cbbad`
+- `outputSha256` (`assets/oui-prefixes.tsv`, LF, `1,091,823` B): `094cfcb4fccea875ad588cc2901b3b8599cfd52ad649df45d2c8d273316ab9af`
+
+## Candidate verification (debug only — pending production signing)
+
+- **Debug candidate APK (`com.wpsa.tester.debug`, `versionCode 4`, `versionName 1.2.0`):** `20,412,404` B, SHA-256 `0a74bfda06e20753718554827aedf323c094dae37f3e54cfbb25214df95a5503`
+- **Debug AndroidTest APK:** `1,178,526` B, SHA-256 `dbd7e88320e5c3ff8ebe504d2efb259b55d0aba44d003e62ac0263ca48ccf0b9`
+- **Checks:** `git diff --check` clean; `lintOpenDebug` `0` errors / `99` warnings; `testOpenDebugUnitTest` `21` suites / `117` tests / `0` failures; `HAS_INTERNET_PERMISSION=False`; `HAS_VENDOR_DB=False`.
+- **Xiaomi `23076RN4BI` (Android 14 / API 34, gesture nav, settings preserved):** full suite `OK (31 tests)` at `440 dpi / 1.0x`; compact cross-feature suite `OK (23 tests)` at `540 dpi / 1.3x` (`ScanComparisonUiTest`, `ChannelOverlapUiTest`, `SignalHistoryUiTest`, `MultiBandComparisonUiTest`, `ConnectionHealthUiTest`, `PrivateDiagnosticSummaryUiTest`); live 5-tab check confirmed **Networks** (overlap & compare-bands buttons), **Diagnostics** (connection health panel, redacted-BSSID note, zero-leak **Preview review**), **Logs**, and **Settings** (`Version 1.2.0`, `com.wpsa.tester.debug`). Live **Access Point Details** was not opened during the 5-tab smoke pass because system Location was off (`location_mode=0`, left unchanged).
+
+## Known limits and planned sequence
+
+- Live WPS router sessions, root-dependent operations, captive portal, local-only Wi-Fi, IPv4/IPv6-only, mid-read route changes, cellular/VPN defaults, unredacted `VERIFIED_NETWORK_SCOPED`, live permission revocation, API 24–30 hardware, three-button navigation, and wide-screen `NavigationRail` layouts remain outside this candidate’s physical device coverage.
+- Planned publication order once dates are set by the maintainer: `v1.2.0` → `v1.2.1` → `v1.3.0` → `v1.3.1` (3–4 days between publications). Production signing, upgrade testing over `v1.1.0`, tagging, and GitHub Release publication require explicit maintainer authorization.
+
+## Support development
+
+Optional contributions help fund Android device and router compatibility testing. [Support WPS/A Tester on Ko-fi](https://ko-fi.com/devbehindyou)
+
+---
+
 # WPS/A Tester v1.1.0
 
 Released **26 December 2026 (UTC)** · [GitHub release](https://github.com/DevBehindYou/WPS-A-WiFi-Tester-V2.0/releases/tag/v1.1.0) · [Source at `2f3e82e`](https://github.com/DevBehindYou/WPS-A-WiFi-Tester-V2.0/tree/v1.1.0)
