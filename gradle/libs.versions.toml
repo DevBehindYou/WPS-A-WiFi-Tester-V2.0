@@ -18,8 +18,8 @@ activityCompose = "1.13.0"
 composeBom = "2026.05.01"
 coreSplashscreen = "1.0.1"
 materialIconsExtended = "1.7.8"
-mockitoCore = "5.23.0"
-mockitoKotlin = "6.3.0"
+mockitoCore = "5.25.0"
+mockitoKotlin = "6.4.0"
 navigationCompose = "2.9.8"
 
 [libraries]
